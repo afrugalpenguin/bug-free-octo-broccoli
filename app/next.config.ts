@@ -1,10 +1,10 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
   reactCompiler: true,
+  // PGlite ships its own WebAssembly and data files, which the bundler must
+  // leave alone.
+  serverExternalPackages: ['@electric-sql/pglite'],
 };
 
 export default nextConfig;
