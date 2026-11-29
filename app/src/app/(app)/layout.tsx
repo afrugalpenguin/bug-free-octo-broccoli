@@ -3,6 +3,9 @@ import { Nav } from '@/components/Nav';
 import { pageContext } from '@/server/context';
 import { slotName } from '@/lib/plan/slots';
 
+// Everything here is per person and per request.
+export const dynamic = 'force-dynamic';
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { plan, settings, todaySlot } = await pageContext();
   const label = `${slotName(plan, todaySlot.day, settings.delivery_day).slice(0, 3)}, wk ${todaySlot.week}`;

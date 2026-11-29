@@ -19,8 +19,11 @@ export interface Member {
 }
 
 async function lookup(): Promise<Member | null> {
+  // Headers first: it marks the page as per-request before anything touches
+  // the database, so a build never tries to prerender a signed-in page.
+  const h = await headers();
   await dbReady();
-  const s = await getAuth().api.getSession({ headers: await headers() });
+  const s = await getAuth().api.getSession({ headers: h });
   if (!s) return null;
   // Checked on every request, so taking an email off the list locks it out
   // straight away rather than when its session expires.

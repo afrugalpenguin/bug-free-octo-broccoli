@@ -3,6 +3,9 @@ import { signInWithEmailAction, signInWithGoogleAction } from '@/app/actions';
 import { googleEnabled } from '@/server/auth';
 import { currentMember } from '@/server/session';
 
+// Everything here is per person and per request.
+export const dynamic = 'force-dynamic';
+
 export default async function SignIn({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   if (await currentMember()) redirect('/');
   const q = await searchParams;
