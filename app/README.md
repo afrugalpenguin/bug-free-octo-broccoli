@@ -1,36 +1,67 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Food Diary app
 
-## Getting Started
+The household version of the planner: the same four-week rota, basket and
+Saturday cook-through, plus dinner swaps, a recipe bank we can add to, and
+basket ticks shared between our phones. It is a website, so it works in any
+phone browser and can go on the home screen. Design: `../docs/plans/2026-11-29-household-web-app-design.md`.
 
-First, run the development server:
+## Running it locally
 
-```bash
+```sh
+cd app
+npm install
+cp .env.example .env.local      # then fill in BETTER_AUTH_SECRET and ALLOWED_EMAILS
+npm run db:seed                 # imports ../data/*.json into a local database, once
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+With no `DATABASE_URL`, the database is PGlite (real Postgres running in the
+Node process) under `app/.data/pglite`, so there is no server to install. With
+no `RESEND_API_KEY`, sign-in links are printed in the terminal instead of
+emailed.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Tests
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sh
+npm test          # unit: engine parity with tools/calc.mjs and build.mjs, swaps, store, import
+npm run e2e       # end to end on a phone-sized screen, against its own throwaway database
+```
 
-## Learn More
+The parity tests run the planner's own code from `../tools` next to the
+TypeScript port and expect identical macros, baskets and cook-throughs for
+every week and cycle.
 
-To learn more about Next.js, take a look at the following resources:
+## Deploying (Vercel + Neon)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. **Neon:** create a project and copy its connection string.
+2. **Vercel:** import this repo, and set **Root Directory** to `app`.
+3. **Environment variables** in Vercel:
+   - `DATABASE_URL`: the Neon connection string
+   - `BETTER_AUTH_SECRET`: `openssl rand -base64 32`
+   - `BETTER_AUTH_URL`: the site's URL, e.g. `https://food-diary.vercel.app`
+   - `ALLOWED_EMAILS`: both of our addresses, comma-separated
+   - Optional `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, with the redirect URI
+     `<BETTER_AUTH_URL>/api/auth/callback/google`
+   - Optional `RESEND_API_KEY` and `MAIL_FROM` to email sign-in links. Without
+     these, email sign-in on the live site will not deliver, so set up at
+     least one of Google or Resend.
+4. **Database, once,** from this folder with `DATABASE_URL` pointing at Neon:
+   `npm run db:seed`. It migrates, then imports `../data/*.json`. It refuses to
+   import a second time, because after that the database is the source of
+   truth.
+5. **Each schema change:** `npm run db:generate`, commit the migration, then
+   `npm run db:migrate` against Neon.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The first of us to sign in becomes the household's owner, and the second joins
+it.
 
-## Deploy on Vercel
+## How it fits together
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/lib/plan/`: the engine. A port of `tools/calc.mjs` and the pure parts of
+  `tools/build.mjs`, plus swaps (`swaps.ts`) and the "buys what it eats" check
+  (`shortfall.ts`). It never touches the database.
+- `src/lib/import/`: reading a recipe from a link, pasted text or typed lines,
+  and matching each ingredient to a food and a weight.
+- `src/server/`: auth, the session-to-household lookup, and `store.ts`, where
+  every query takes the household id from the session.
+- `src/app/`: pages and server actions.

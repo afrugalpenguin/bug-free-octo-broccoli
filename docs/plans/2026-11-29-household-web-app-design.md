@@ -85,3 +85,33 @@ refuses private and loopback addresses.
 6. Shared basket ticks and household settings.
 7. Later: AI reading pasted text and photos, swapping whole cooks, recipe
    mode, retiring Pages.
+
+## Decided while building (2026-11-29)
+
+- **Swapped-in dinners feed four.** A recipe is made in whole batches until
+  it covers four portions (a serves-2 recipe is made x2), and anything over
+  four goes in the freezer. Most bank recipes serve 2, so without this a swap
+  would buy half a dinner.
+- **Freed portions are banked; the pot stays full size.** Swapping Tuesday's
+  chilli leaves the pot at 12 with 8 to the freezer. "Make less instead" is
+  the explicit alternative on the preview.
+- **Saturday.** If the traybake also feeds the boxes or the freezer (week 4's
+  meatballs), it is still made and tonight's share is banked. Otherwise the
+  new dinner takes its place in the session.
+- **Thursday.** The freezer bag is still made and goes in the bank.
+- **New foods come off a packet label** (per 100g). Searching the bundled
+  McCance & Widdowson tables is not built: the dataset is not in the repo.
+- **Unmatched ingredient lines** are stored on the recipe as
+  `unmatched_lines` and the recipe is marked `incomplete` ("needs checking").
+- Every slot-based day name follows the delivery day, and Today counts
+  calendar dates, not timestamps (PARITY.md Q1 and Q4).
+
+## Still open
+
+- Deploying: Neon, Vercel, and Google or Resend for sign-in need setting up
+  (app/README.md).
+- An AI model reading pasted text and photos (step 7).
+- The link importer checks DNS before fetching but does not pin the address,
+  so DNS rebinding is still possible. It only fetches when one of us asks.
+- Food names show as their keys (`olive_oil`) in the editor.
+- Swapping whole cooks, recipe mode (wake lock), and retiring Pages.
