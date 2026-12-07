@@ -2,6 +2,11 @@
 
 Issue #74. Agreed 2026-11-29.
 
+**Changed 2026-12-07:** the app now uses the repo as storage instead of a
+database, with a shared passphrase for sign-in. See
+[the repo storage design](2026-12-07-repo-storage-design.md). Decisions 3, 4
+and 10 below, and the storage and auth notes, are replaced by it.
+
 ## Why
 
 The planner is a static page I rebuild from JSON. My wife needs to use it, not
