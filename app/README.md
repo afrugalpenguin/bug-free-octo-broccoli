@@ -1,67 +1,118 @@
 # Food Diary app
 
 The household version of the planner: the same four-week rota, basket and
-Saturday cook-through, plus dinner swaps, a recipe bank we can add to, and
-basket ticks shared between our phones. It is a website, so it works in any
-phone browser and can go on the home screen. Design: `../docs/plans/2026-11-29-household-web-app-design.md`.
+Saturday cook-through, plus dinner swaps and a recipe bank we can add to. It
+is a website, so it works in any phone browser and can go on the home screen.
+There is no database: the app reads and saves the same `data/*.json` files
+as the rest of the repo. Designs:
+`../docs/plans/2026-11-29-household-web-app-design.md` and
+`../docs/plans/2026-12-07-repo-storage-design.md`.
 
 ## Running it locally
 
 ```sh
 cd app
 npm install
-cp .env.example .env.local      # then fill in BETTER_AUTH_SECRET and ALLOWED_EMAILS
-npm run db:seed                 # imports ../data/*.json into a local database, once
+cp .env.example .env.local      # then fill in APP_PASSPHRASE and SESSION_SECRET
 npm run dev
 ```
 
-With no `DATABASE_URL`, the database is PGlite (real Postgres running in the
-Node process) under `app/.data/pglite`, so there is no server to install. With
-no `RESEND_API_KEY`, sign-in links are printed in the terminal instead of
-emailed.
+- `APP_PASSPHRASE`: at least 4 words. Pick 4 random words rather than a
+  phrase.
+- `SESSION_SECRET`: at least 32 characters, e.g. `openssl rand -base64 32`.
+
+With no `GITHUB_TOKEN`, the app reads and writes the real `../data` folder,
+so anything I save locally shows up in `git status`. If I didn't mean to keep
+it, `git checkout -- data` from the repo root undoes edits, and
+`git clean -n data` then `git clean -f data` removes new files such as
+`data/swaps.json`. To keep the real files out of it altogether, I copy
+`data/` somewhere and point `PLAN_DATA_DIR` at the copy.
 
 ## Tests
 
 ```sh
-npm test          # unit: engine parity with tools/calc.mjs and build.mjs, swaps, store, import
-npm run e2e       # end to end on a phone-sized screen, against its own throwaway database
+npm test          # unit: engine parity with tools/calc.mjs and build.mjs, swaps, store, sign-in
+npm run e2e       # end to end on a phone-sized screen
 ```
 
 The parity tests run the planner's own code from `../tools` next to the
 TypeScript port and expect identical macros, baskets and cook-throughs for
 every week and cycle.
 
-## Deploying (Vercel + Neon)
+`npm run e2e` makes a fresh copy of `data/` under `app/.data/e2e` each run and
+saves only there, with its own passphrase and no GitHub token, so it never
+touches the real files or the repo.
 
-1. **Neon:** create a project and copy its connection string.
+## Deploying (Vercel)
+
+1. **GitHub token:** a fine-grained token with access to this repo only,
+   **Contents: read and write**, and an expiry date. I put a reminder in the
+   calendar to renew it before it runs out.
 2. **Vercel:** import this repo, and set **Root Directory** to `app`.
 3. **Environment variables** in Vercel:
-   - `DATABASE_URL`: the Neon connection string
-   - `BETTER_AUTH_SECRET`: `openssl rand -base64 32`
-   - `BETTER_AUTH_URL`: the site's URL, e.g. `https://food-diary.vercel.app`
-   - `ALLOWED_EMAILS`: both of our addresses, comma-separated
-   - Optional `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, with the redirect URI
-     `<BETTER_AUTH_URL>/api/auth/callback/google`
-   - Optional `RESEND_API_KEY` and `MAIL_FROM` to email sign-in links. Without
-     these, email sign-in on the live site will not deliver, so set up at
-     least one of Google or Resend.
-4. **Database, once,** from this folder with `DATABASE_URL` pointing at Neon:
-   `npm run db:seed`. It migrates, then imports `../data/*.json`. It refuses to
-   import a second time, because after that the database is the source of
-   truth.
-5. **Each schema change:** `npm run db:generate`, commit the migration, then
-   `npm run db:migrate` against Neon.
+   - `APP_PASSPHRASE`: 4 or more random words
+   - `SESSION_SECRET`: `openssl rand -base64 32`
+   - `GITHUB_TOKEN`: the token from step 1
+   - `GITHUB_REPO`: `afrugalpenguin/bug-free-octo-broccoli`
+   - `GITHUB_BRANCH`: `main`
 
-The first of us to sign in becomes the household's owner, and the second joins
-it.
+If `APP_PASSPHRASE` or `SESSION_SECRET` is missing or too weak, the app
+refuses to serve: every request fails until I fix the setting. On Vercel
+without `GITHUB_TOKEN` (or `GITHUB_REPO`), it refuses to save and says the
+app isn't set up, rather than writing to a disk that gets thrown away.
+
+**When the token expires,** saves fail with a message saying GitHub refused
+the token and it may have expired, and pages that need GitHub show an error.
+I make a new token the same way, replace `GITHUB_TOKEN` in Vercel and
+redeploy.
+
+## How saving works
+
+- Each save is a commit to `main` that changes one of the `data/*.json`
+  files, with a message in the usual `type(scope): description` form. A save
+  that changes nothing makes no commit.
+- If one of us saved the same file in between, the app reads it again and
+  re-applies the change, up to 3 times. After that it says "Someone else just
+  changed this, try again."
+- Swaps live in `data/swaps.json`. Putting a night back removes its entry.
+- Basket ticks and settings (delivery day, anchor date, cycle, week start)
+  are kept on each phone, not shared and never committed.
+- Commits show as me, because it's my token. With one shared passphrase the
+  app can't tell us apart anyway.
+- The app commits to `main`, so a local branch that touches `data/` may need
+  a rebase.
+
+## Security notes
+
+- Changing `APP_PASSPHRASE` or `SESSION_SECRET` signs every phone out. It's
+  the only way to revoke a session: signing out clears the cookie on that
+  phone, but a copied cookie stays valid until it expires (180 days).
+- Every sign-in attempt waits 1 second, but that doesn't slow down guesses
+  made in parallel, and without a database there's nothing counting failed
+  attempts. That's why the passphrase has to be 4 or more random words.
+
+## Pages
+
+`.github/workflows/rebuild-pages.yml` rebuilds `docs/` whenever `data/`
+changes on `main`, so the Pages planner picks up new and edited recipes. It
+doesn't show swaps: `tools/build.mjs` doesn't know about `swaps.json`. The
+Action only runs once it is on `main`, so it does nothing until this branch
+is merged.
 
 ## How it fits together
 
 - `src/lib/plan/`: the engine. A port of `tools/calc.mjs` and the pure parts of
   `tools/build.mjs`, plus swaps (`swaps.ts`) and the "buys what it eats" check
-  (`shortfall.ts`). It never touches the database.
+  (`shortfall.ts`). It never reads or writes files.
 - `src/lib/import/`: reading a recipe from a link, pasted text or typed lines,
   and matching each ingredient to a food and a weight.
-- `src/server/`: auth, the session-to-household lookup, and `store.ts`, where
-  every query takes the household id from the session.
+- `src/server/files/`: the file store and its two backends, GitHub (on Vercel)
+  and the local `data/` folder (dev and tests), plus the read, change and
+  retry loop for saves.
+- `src/server/plan-store.ts`: every read and write of the plan. Each function
+  knows which file it touches; nothing takes a path from the phone.
+- `src/server/settings.ts`: the per-phone settings cookie.
+- `src/server/passphrase.ts` and `session.ts`, with `src/proxy.ts`: sign-in.
+  The proxy sends every page except sign-in to sign-in without a valid
+  cookie, and every server action checks the cookie again.
 - `src/app/`: pages and server actions.

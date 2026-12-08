@@ -18,7 +18,7 @@ nothing to back up, and git history records every change.
 | # | Question | Decision |
 |---|---|---|
 | 1 | Source of truth | `data/*.json` on `main`, the same files as now. The app reads and commits them through the GitHub API |
-| 2 | Swaps | A new file, `data/swaps.json`: a list of `{week, day, recipeId, potPolicy}`. Restoring a night removes its entry |
+| 2 | Swaps | A new file, `data/swaps.json`: a list of `{week, day, recipeId, potPolicy, at}`. `at` is the date of the swap, kept for the week page's "Swapped 7 Dec". Restoring a night removes its entry |
 | 3 | Basket ticks | On each phone, in `localStorage`. Not shared and never committed |
 | 4 | Settings | Delivery day, anchor date, cycle and week start live in a cookie on each phone, falling back to `scaffold.defaults`. This is how the Pages planner already handles them |
 | 5 | Sign-in | One shared passphrase. No Google, no Resend, no Better Auth |
@@ -89,6 +89,43 @@ only commits `docs/`, so it can't set itself off.
   action called without a cookie.
 - The existing engine and view tests pass unchanged, and the Playwright e2e
   tests run against the local-disk backend.
+
+## What changed while building
+
+Agreed as I went, and already in the code:
+
+1. **422 from GitHub.** GitHub uses 422 for plain bad requests as well as
+   for "you needed a sha". I only treat it as a conflict when creating a file
+   (no sha sent) and GitHub's message mentions the sha. Any other 422 is an
+   error with GitHub's message, not a retry.
+2. **Saves that change nothing make no commit.** If a change gives back the
+   file as it was, nothing is written, and no file is created just to hold
+   nothing.
+3. **A broken `swaps.json`** reads as no swaps, so the pages still work, but
+   blocks any swap or restore until I fix it by hand. Saving over it would
+   lose whatever was in it.
+4. **The session key folds in the passphrase.** Cookies are signed with a key
+   made from `SESSION_SECRET` and a hash of the normalised passphrase, so
+   changing either secret signs us both out. Fixing the passphrase's case or
+   spacing doesn't.
+5. **`?error=` carries codes, never text.** A failed save redirects with a
+   short code, and the page shows my wording for it. Text from the link is
+   never shown, so nobody can craft a link that puts their words on our page.
+6. **The error boundary is at the root,** not in `(app)`, because the `(app)`
+   layout loads the plan and an `error.tsx` doesn't catch its own segment's
+   layout. Its wording is general enough to cover sign-in too.
+7. **Bad sign-in settings.** `instrumentation.ts` checks `APP_PASSPHRASE` and
+   `SESSION_SECRET` as the server starts. Rather than exiting, the server
+   stays up and every request fails until the settings are fixed. The build
+   still needs no secrets.
+8. **Swaps carry an `at` date** (decision 2), for "Swapped 7 Dec" on the week
+   page.
+9. **ID and key checks.** Recipe and food ids end up as keys in the files,
+   so `plan-store.ts` checks each one again (`checkKey`), even though the
+   server actions already have: lower-case letters, digits and `_`, starting
+   with a letter or digit, so never a `_note` or `__proto__`, and never a
+   name `Object.prototype` already has. Weeks and days must be ones the rota
+   has.
 
 ## What goes
 

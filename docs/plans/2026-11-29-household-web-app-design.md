@@ -113,8 +113,7 @@ refuses private and loopback addresses.
 
 ## Still open
 
-- Deploying: Neon, Vercel, and Google or Resend for sign-in need setting up
-  (app/README.md).
+- Deploying: the Vercel project and its env vars (app/README.md).
 - An AI model reading pasted text and photos (step 7).
 - The link importer checks DNS before fetching but does not pin the address,
   so DNS rebinding is still possible. It only fetches when one of us asks.
