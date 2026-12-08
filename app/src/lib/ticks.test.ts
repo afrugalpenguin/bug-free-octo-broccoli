@@ -6,6 +6,10 @@ describe('ticks', () => {
     expect(ticksKey('2', 1)).toBe('fd-ticks:2:1');
   });
 
+  it('keeps the two cycles of a week apart', () => {
+    expect(ticksKey('2', 1)).not.toBe(ticksKey('2', 2));
+  });
+
   it('parses what it wrote, and nothing from junk', () => {
     expect([...parseTicks(JSON.stringify(['egg', 'pepper']))]).toEqual(['egg', 'pepper']);
     expect(parseTicks(null).size).toBe(0);

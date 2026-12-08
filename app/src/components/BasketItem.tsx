@@ -12,7 +12,7 @@ export function BasketItem({ week, cycle, food, qty, label, note, uses }: {
   return (
     <li className={`basket-item${on ? ' done' : ''}`}>
       <div className="tick-row">
-        <button type="button" className="tick" aria-pressed={on} aria-label={`${on ? 'Untick' : 'Tick'} ${label}`}
+        <button type="button" className="tick" aria-pressed={on} aria-label={`Tick ${label}`}
           onClick={() => toggle(food)}>{on ? '✓' : ''}</button>
         <span className="qty">{qty}</span> <span className="food">{label}</span>
       </div>
