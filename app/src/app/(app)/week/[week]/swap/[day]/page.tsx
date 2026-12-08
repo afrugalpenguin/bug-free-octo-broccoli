@@ -28,7 +28,7 @@ export default async function SwapDinner({ params, searchParams }: {
   // A swap that failed comes back here with a code, never with text.
   const error = errorText(q.error);
 
-  if (!q.to || !base.recipes[q.to]) {
+  if (!q.to || !Object.hasOwn(base.recipes, q.to)) {
     const results = swapCandidates(base, q.q ?? '');
     return (
       <>

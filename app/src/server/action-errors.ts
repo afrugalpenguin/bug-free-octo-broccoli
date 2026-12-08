@@ -60,7 +60,8 @@ export function errorText(code: string | string[] | undefined): string | null {
 
 // A save that loses a race three times, GitHub being down, or a bad input
 // goes back to the page with a message instead of an error screen. I
-// redirect outside the catch, the way Next asks.
+// redirect outside the catch, the way Next asks. The code goes before any
+// #anchor so the page still scrolls to the right night.
 export async function orBack(path: string, f: () => Promise<void>) {
   let code: string | null = null;
   try {
@@ -69,7 +70,9 @@ export async function orBack(path: string, f: () => Promise<void>) {
     code = errorCode(e);
     if (!code) throw e;
   }
-  if (code) redirect(`${path}${path.includes('?') ? '&' : '?'}error=${code}`);
+  if (!code) return;
+  const [to, hash] = path.split('#');
+  redirect(`${to}${to.includes('?') ? '&' : '?'}error=${code}${hash === undefined ? '' : `#${hash}`}`);
 }
 
 // The recipe editor gets its answer back directly rather than through a

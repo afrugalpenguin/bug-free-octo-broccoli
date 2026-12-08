@@ -107,6 +107,8 @@ describe('orBack', () => {
       .rejects.toThrow('redirect /week/1?error=conflict');
     await expect(orBack('/week/1/swap/tue?to=chilli', async () => { throw new StorageUnavailable('down'); }))
       .rejects.toThrow('redirect /week/1/swap/tue?to=chilli&error=storage');
+    await expect(orBack('/week/1#tue', async () => { throw new SaveConflict(); }))
+      .rejects.toThrow('redirect /week/1?error=conflict#tue');
   });
 
   it('goes back rather than crashing on a broken swaps.json', async () => {

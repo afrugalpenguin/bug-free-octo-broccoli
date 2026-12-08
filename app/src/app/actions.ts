@@ -50,7 +50,7 @@ export async function swapDinnerAction(f: FormData) {
 export async function restoreDinnerAction(f: FormData) {
   await memberOrThrow();
   const { week, day } = weekAndDay(f);
-  await orBack(`/week/${week}`, () => restoreDinner(getFileStore(), week, day));
+  await orBack(`/week/${week}#${day}`, () => restoreDinner(getFileStore(), week, day));
   revalidatePath('/', 'layout');
   redirect(`/week/${week}#${day}`);
 }
