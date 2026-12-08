@@ -49,17 +49,34 @@ touches the real files or the repo.
    **Contents: read and write**, and an expiry date. I put a reminder in the
    calendar to renew it before it runs out.
 2. **Vercel:** import this repo, and set **Root Directory** to `app`.
-3. **Environment variables** in Vercel:
+3. **Environment variables** in Vercel, each scoped to **Production** only:
    - `APP_PASSPHRASE`: 4 or more random words
    - `SESSION_SECRET`: `openssl rand -base64 32`
    - `GITHUB_TOKEN`: the token from step 1
    - `GITHUB_REPO`: `afrugalpenguin/bug-free-octo-broccoli`
    - `GITHUB_BRANCH`: `main`
 
-If `APP_PASSPHRASE` or `SESSION_SECRET` is missing or too weak, the app
-refuses to serve: every request fails until I fix the setting. On Vercel
-without `GITHUB_TOKEN` (or `GITHUB_REPO`), it refuses to save and says the
-app isn't set up, rather than writing to a disk that gets thrown away.
+   `GITHUB_TOKEN` above all must not reach Preview: a preview deployment of
+   any branch would otherwise commit to `main` with my token. Without the
+   variables a preview just shows the error page, which is fine.
+4. **Ignored Build Step:** in the project's Git settings, set the Ignored
+   Build Step to a custom command:
+
+   ```sh
+   git diff --quiet HEAD^ HEAD -- .
+   ```
+
+   It runs in `app/`, so it skips the build when nothing under `app/`
+   changed. Without it, every save the app commits to `data/` would redeploy
+   the app. The app reads `data/` from GitHub as it runs, so those commits
+   need no deploy. (Vercel also has a "skip unaffected projects" setting, but
+   as far as I know that is for workspace monorepos, so I use the command.)
+
+If `APP_PASSPHRASE` or `SESSION_SECRET` is missing or too weak, every request
+fails until I fix the setting. On Vercel without `GITHUB_TOKEN` (or
+`GITHUB_REPO`), every page after sign-in shows the error page, whose small
+print points at the app's settings on Vercel. It never falls back to writing
+to a disk that gets thrown away.
 
 **When the token expires,** saves fail with a message saying GitHub refused
 the token and it may have expired, and pages that need GitHub show an error.
