@@ -73,9 +73,10 @@ describe('swaps', () => {
     expect(doc.swaps.map((s: { week: string; day: string }) => `${s.week}${s.day}`)).toEqual(['1wed', '2mon']);
   });
 
-  it('treats swapping back to the default as a restore', async () => {
-    await saveSwap(fs, { week: '2', day: 'mon', recipeId: 'ee_goulash', potPolicy: 'bank' });
-    await saveSwap(fs, { week: '2', day: 'mon', recipeId: files.rotation.weeks['2'].dinners.mon, potPolicy: 'bank' });
+  it('treats swapping back to the default as a restore, and says so', async () => {
+    expect(await saveSwap(fs, { week: '2', day: 'mon', recipeId: 'ee_goulash', potPolicy: 'bank' })).toBe('swapped');
+    expect(await saveSwap(fs, { week: '2', day: 'mon', recipeId: files.rotation.weeks['2'].dinners.mon, potPolicy: 'bank' }))
+      .toBe('restored');
     expect(await listSwaps(fs)).toHaveLength(0);
   });
 

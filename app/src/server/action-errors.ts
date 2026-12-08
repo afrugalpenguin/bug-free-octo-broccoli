@@ -67,16 +67,18 @@ export function errorText(code: string | string[] | undefined): string | null {
 // A save that loses a race three times, GitHub being down, or a bad input
 // goes back to the page with a message instead of an error screen. I
 // redirect outside the catch, the way Next asks. The code goes before any
-// #anchor so the page still scrolls to the right night.
-export async function orBack(path: string, f: () => Promise<void>) {
+// #anchor so the page still scrolls to the right night. When the save works
+// I hand back whatever it answered.
+export async function orBack<T>(path: string, f: () => Promise<T>): Promise<T> {
   let code: string | null = null;
+  let result!: T;
   try {
-    await f();
+    result = await f();
   } catch (e) {
     code = errorCode(e);
     if (!code) throw e;
   }
-  if (!code) return;
+  if (!code) return result;
   const [to, hash] = path.split('#');
   redirect(`${to}${to.includes('?') ? '&' : '?'}error=${code}${hash === undefined ? '' : `#${hash}`}`);
 }

@@ -102,7 +102,8 @@ export async function listSwaps(fs: FileStore): Promise<Swap[]> {
   return [];
 }
 
-export async function saveSwap(fs: FileStore, swap: Swap) {
+// Says which it turned out to be, so the page doesn't call a restore a swap.
+export async function saveSwap(fs: FileStore, swap: Swap): Promise<'swapped' | 'restored'> {
   const base = await loadBasePlan(fs);
   // validateSwap looks weeks and recipes up with plain indexing, so on its own
   // it would let __proto__ or toString through. I hold them to the real sets
@@ -114,7 +115,8 @@ export async function saveSwap(fs: FileStore, swap: Swap) {
   try { validateSwap(base, swap); } catch (e) { throw new Invalid((e as Error).message); }
   if (base.rotation.weeks[swap.week].dinners[swap.day] === swap.recipeId) {
     // Swapping a night back to its own default is a restore.
-    return restoreDinner(fs, swap.week, swap.day);
+    await restoreDinner(fs, swap.week, swap.day);
+    return 'restored';
   }
   const entry: Swap = { week: swap.week, day: swap.day, recipeId: swap.recipeId, potPolicy: swap.potPolicy, at: today() };
   await updateFile(fs, 'swaps.json', text => {
@@ -122,6 +124,7 @@ export async function saveSwap(fs: FileStore, swap: Swap) {
     doc.swaps = sorted([...doc.swaps.filter(s => !(s.week === swap.week && s.day === swap.day)), entry]);
     return serialize(doc);
   }, `feat(swaps): week ${swap.week} ${swap.day} to ${swap.recipeId}`);
+  return 'swapped';
 }
 
 export async function restoreDinner(fs: FileStore, week: string, day: string) {

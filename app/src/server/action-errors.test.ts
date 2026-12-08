@@ -113,8 +113,9 @@ describe('errorText', () => {
 });
 
 describe('orBack', () => {
-  it('does nothing when the save works', async () => {
+  it('does nothing when the save works, and hands back its answer', async () => {
     await expect(orBack('/settings', async () => {})).resolves.toBeUndefined();
+    await expect(orBack('/week/1', async () => 'restored')).resolves.toBe('restored');
   });
 
   it('goes back with a code for an error the user should see', async () => {

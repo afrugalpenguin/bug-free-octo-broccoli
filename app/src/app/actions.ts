@@ -42,9 +42,11 @@ export async function swapDinnerAction(f: FormData) {
   const back = /^[a-z0-9_]{1,80}$/.test(recipeId)
     ? `/week/${week}/swap/${day}?to=${recipeId}${policy === 'shrink' ? '&policy=shrink' : ''}`
     : `/week/${week}/swap/${day}`;
-  await orBack(back, () => saveSwap(getFileStore(), { week, day, recipeId, potPolicy: policy }));
+  const done = await orBack(back, () => saveSwap(getFileStore(), { week, day, recipeId, potPolicy: policy }));
   revalidatePath('/', 'layout');
-  redirect(`/week/${week}?swapped=${day}#${day}`);
+  // Picking the night's own rota dinner is a restore, so I land the same way
+  // the restore button does, without the "Swapped" note.
+  redirect(done === 'restored' ? `/week/${week}#${day}` : `/week/${week}?swapped=${day}#${day}`);
 }
 
 export async function restoreDinnerAction(f: FormData) {
