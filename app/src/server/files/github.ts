@@ -60,11 +60,19 @@ export function githubStore(o: GitHubOptions): FileStore {
       if (res.status === 404) value = null;
       else if (!res.ok) throw unavailable(res.status);
       else {
-        const j = await res.json() as { encoding?: string; content?: string; sha: string };
+        let j: { encoding?: string; content?: string; sha: string };
+        try {
+          j = await res.json() as typeof j;
+        } catch {
+          throw new StorageUnavailable(`GitHub sent back something I couldn't read for ${name}.`);
+        }
         if (j.encoding !== 'base64' || typeof j.content !== 'string') {
           throw new StorageUnavailable(`${name} is too big for the contents API (over 1 MB).`);
         }
-        value = { text: Buffer.from(j.content, 'base64').toString('utf8'), sha: j.sha };
+        // I hand back LF text, as the disk store does, so a file committed
+        // with CRLF doesn't look different depending on where I read it.
+        const decoded = Buffer.from(j.content, 'base64').toString('utf8');
+        value = { text: decoded.replace(/\r\n/g, '\n'), sha: j.sha };
       }
       cache.set(name, { at: now(), value });
       return value;
@@ -75,14 +83,16 @@ export function githubStore(o: GitHubOptions): FileStore {
       const body: Record<string, string> = {
         message, branch: o.branch, content: Buffer.from(text, 'utf8').toString('base64'),
       };
-      if (sha) body.sha = sha;
+      if (sha !== null) body.sha = sha;
+      // I drop the cache before the PUT, not after. If the commit lands but
+      // the answer is lost, I must not keep serving the old text.
+      cache.delete(name);
       let res: Response;
       try {
         res = await doFetch(url(name), { method: 'PUT', headers, body: JSON.stringify(body) });
       } catch {
         throw new StorageUnavailable('Could not reach GitHub.');
       }
-      cache.delete(name);
       if (res.ok) return;
       // 409: the sha I sent is stale.
       if (res.status === 409) throw new Conflict(`${name} changed`);

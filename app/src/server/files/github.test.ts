@@ -21,7 +21,9 @@ function fakeGitHub(files: Record<string, string> = {}, opts: { status?: number;
     const path = new URL(url).pathname.split('/contents/')[1];
     if (method === 'GET') {
       if (!(path in files)) return new Response('{}', { status: 404 });
-      return Response.json({ encoding: 'base64', content: Buffer.from(files[path]).toString('base64'), sha: `sha${shas[path]}` });
+      // Real GitHub wraps the base64 at 60 characters a line.
+      const content = Buffer.from(files[path]).toString('base64').replace(/.{60}/g, '$&\n');
+      return Response.json({ encoding: 'base64', content, sha: `sha${shas[path]}` });
     }
     const expected = path in files ? `sha${shas[path]}` : undefined;
     if (expected && body.sha === undefined) return Response.json({ message: NO_SHA }, { status: 422 });
@@ -36,12 +38,78 @@ function fakeGitHub(files: Record<string, string> = {}, opts: { status?: number;
 const opts = (f: ReturnType<typeof fakeGitHub>, now = () => 0) =>
   ({ token: 't0k', repo: 'me/repo', branch: 'main', fetch: f.fetch, now });
 
+// A fetch that always gives the same answer, for the odd cases.
+const answer = (res: () => Response | Promise<Response>) =>
+  ({ token: 't0k', repo: 'me/repo', branch: 'main', fetch: (async () => res()) as typeof globalThis.fetch, now: () => 0 });
+
 describe('github store', () => {
   it('reads a file from the branch with the token', async () => {
     const f = fakeGitHub({ 'data/rotation.json': '{"a":1}\n' });
     const r = await githubStore(opts(f)).read('rotation.json');
     expect(r).toEqual({ text: '{"a":1}\n', sha: 'sha1' });
     expect(f.calls[0].url).toBe('https://api.github.com/repos/me/repo/contents/data/rotation.json?ref=main');
+  });
+
+  it('round-trips text with a pound sign and an emoji through wrapped base64', async () => {
+    const f = fakeGitHub({ 'data/swaps.json': '{}' });
+    const s = githubStore(opts(f));
+    // \u{1F966} is broccoli, a four-byte character in UTF-8.
+    const text = `{"note":"${'£2.50 for the \u{1F966} box, '.repeat(10)}"}\n`;
+    await s.write('swaps.json', text, 'sha1', 'm');
+    expect(f.files['data/swaps.json']).toBe(text);
+    expect((await s.read('swaps.json'))!.text).toBe(text);
+  });
+
+  it('reads CRLF as LF, like the disk store', async () => {
+    const f = fakeGitHub({ 'data/rotation.json': '{\r\n  "a": 1\r\n}\r\n' });
+    expect((await githubStore(opts(f)).read('rotation.json'))!.text).toBe('{\n  "a": 1\n}\n');
+  });
+
+  it('percent-encodes a branch with a slash and refuses a bad one', async () => {
+    const f = fakeGitHub({ 'data/rotation.json': '{}' });
+    await githubStore({ ...opts(f), branch: 'feature/x' }).read('rotation.json');
+    expect(f.calls[0].url).toMatch(/\?ref=feature%2Fx$/);
+    expect(() => githubStore({ ...opts(f), branch: 'a..b' })).toThrow(/Not a branch name/);
+    expect(() => githubStore({ ...opts(f), branch: 'a b' })).toThrow(/Not a branch name/);
+  });
+
+  it('caches each file on its own, so writing one leaves the other cached', async () => {
+    const f = fakeGitHub({ 'data/rotation.json': '{}', 'data/swaps.json': '{}' });
+    const s = githubStore(opts(f));
+    await s.read('rotation.json');
+    await s.read('swaps.json');
+    await s.write('swaps.json', '{"x":1}', 'sha1', 'm');
+    const gets = () => f.calls.filter(c => c.method === 'GET').length;
+    expect(gets()).toBe(2);
+    await s.read('rotation.json');
+    expect(gets()).toBe(2);
+    await s.read('swaps.json');
+    expect(gets()).toBe(3);
+  });
+
+  it('drops the cache before the PUT, so a lost answer cannot leave old text', async () => {
+    const f = fakeGitHub({ 'data/swaps.json': '{}' });
+    const lossy = (async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'PUT') { await f.fetch(url, init); throw new TypeError('network'); }
+      return f.fetch(url, init);
+    }) as typeof globalThis.fetch;
+    const s = githubStore({ ...opts(f), fetch: lossy });
+    await s.read('swaps.json');
+    await expect(s.write('swaps.json', '{"x":1}', 'sha1', 'm')).rejects.toThrow(StorageUnavailable);
+    expect((await s.read('swaps.json'))!.text).toBe('{"x":1}');
+  });
+
+  it('calls a file too big for the contents API unavailable', async () => {
+    const s = githubStore(answer(() => Response.json({ encoding: 'none', content: '', sha: 'x' })));
+    await expect(s.read('recipes.json')).rejects.toThrow(StorageUnavailable);
+  });
+
+  it('calls a garbled answer or an unreachable GitHub unavailable', async () => {
+    const garbled = githubStore(answer(() => new Response('<html>', { status: 200 })));
+    await expect(garbled.read('rotation.json')).rejects.toThrow(StorageUnavailable);
+    const offline = githubStore(answer(() => { throw new TypeError('fetch failed'); }));
+    await expect(offline.read('rotation.json')).rejects.toThrow(StorageUnavailable);
+    await expect(offline.write('swaps.json', '{}', null, 'm')).rejects.toThrow(StorageUnavailable);
   });
 
   it('returns null for a missing file', async () => {
@@ -91,6 +159,7 @@ describe('github store', () => {
     await expect(updated).rejects.toThrow(/content is not valid Base64/);
     await expect(updated).rejects.not.toThrow(Conflict);
     await expect(updated).rejects.not.toThrow(StorageUnavailable);
+    await expect(updated).rejects.not.toThrow(/t0k/);
   });
 
   it('says plainly when GitHub refuses or is down, without the token', async () => {
@@ -98,7 +167,12 @@ describe('github store', () => {
     await expect(refused).rejects.toThrow(StorageUnavailable);
     await expect(refused).rejects.not.toThrow(/t0k/);
     await expect(githubStore(opts(fakeGitHub({}, { status: 503 }))).read('rotation.json')).rejects.toThrow(StorageUnavailable);
-    await expect(githubStore(opts(fakeGitHub({}, { status: 503 }))).write('swaps.json', '{}', null, 'm')).rejects.toThrow(StorageUnavailable);
+    const down = githubStore(opts(fakeGitHub({}, { status: 503 }))).write('swaps.json', '{}', null, 'm');
+    await expect(down).rejects.toThrow(StorageUnavailable);
+    await expect(down).rejects.not.toThrow(/t0k/);
+    const refusedWrite = githubStore(opts(fakeGitHub({}, { status: 403 }))).write('swaps.json', '{}', 'sha1', 'm');
+    await expect(refusedWrite).rejects.toThrow(StorageUnavailable);
+    await expect(refusedWrite).rejects.not.toThrow(/t0k/);
   });
 
   it('refuses a bad repo name and any file not on the list', async () => {
