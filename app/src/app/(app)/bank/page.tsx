@@ -2,10 +2,11 @@ import Link from 'next/link';
 import { RecipeCard } from '@/components/RecipeCard';
 import { pageContext } from '@/server/context';
 import { bankSlots, recipeCardData } from '@/lib/plan/view';
+import { oneParam, type SearchParams } from '@/lib/search-params';
 
-export default async function Bank({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function Bank({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const { plan, base } = await pageContext();
-  const q = ((await searchParams).q ?? '').trim().toLowerCase();
+  const q = (oneParam((await searchParams).q) ?? '').trim().toLowerCase();
   const entries = Object.entries(base.recipes)
     .filter(([, r]) => r.category === 'bank')
     .filter(([id, r]) => !q || r.name.toLowerCase().includes(q) || id.includes(q)

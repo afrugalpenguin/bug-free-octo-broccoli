@@ -7,20 +7,22 @@ import { DAYS, previewSwap, type PotPolicy } from '@/lib/plan/swaps';
 import { slotName } from '@/lib/plan/slots';
 import { swapCandidates } from '@/lib/plan/view';
 import type { Day } from '@/lib/plan/types';
+import { oneParam, type SearchParams } from '@/lib/search-params';
 
 // Two steps on one page. Without ?to= it is a search of everything she can
 // swap in. With ?to= it is the preview: what the basket, the pots and the
 // macros do if she goes ahead, and a button to confirm.
 export default async function SwapDinner({ params, searchParams }: {
   params: Promise<{ week: string; day: string }>;
-  searchParams: Promise<{ q?: string; to?: string; policy?: string; error?: string }>;
+  searchParams: Promise<SearchParams>;
 }) {
   const p = await params;
   const week = parseWeek(p.week);
   const day = p.day as Day;
   if (!week || !DAYS.includes(day)) notFound();
   const { plan, base, swaps, settings, cycle } = await pageContext();
-  const q = await searchParams;
+  const sp = await searchParams;
+  const q = { q: oneParam(sp.q), to: oneParam(sp.to), policy: oneParam(sp.policy), error: sp.error };
   const dayLabel = slotName(plan, day, settings.delivery_day);
   const current = plan.rotation.weeks[week].dinners[day];
   const currentName = current === 'scaffold:pizza' ? 'Pizza night' : plan.recipes[current]?.name ?? current;
