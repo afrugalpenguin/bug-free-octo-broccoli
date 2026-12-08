@@ -3,7 +3,9 @@ import { Nav } from '@/components/Nav';
 import { pageContext } from '@/server/context';
 import { slotName } from '@/lib/plan/slots';
 
-// Everything here is per person and per request.
+// Everything here is per person and per request. I also need this so the
+// build never prerenders these pages, which would mean contacting GitHub
+// from the build.
 export const dynamic = 'force-dynamic';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {

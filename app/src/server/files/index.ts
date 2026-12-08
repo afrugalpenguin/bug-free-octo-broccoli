@@ -11,9 +11,12 @@ export * from './types';
 type Env = Record<string, string | undefined>;
 
 export function fileStoreFromEnv(env: Env = process.env): FileStore {
-  if (env.GITHUB_TOKEN) {
-    if (!env.GITHUB_REPO) throw new Error('GITHUB_REPO is not set (owner/name)');
-    return githubStore({ token: env.GITHUB_TOKEN, repo: env.GITHUB_REPO, branch: env.GITHUB_BRANCH || 'main' });
+  // I trim the token so a blank one pasted into Vercel counts as not set,
+  // rather than being sent to GitHub and failing later.
+  const token = env.GITHUB_TOKEN?.trim();
+  if (token) {
+    if (!env.GITHUB_REPO) throw new StorageUnavailable('GITHUB_REPO is not set (owner/name).');
+    return githubStore({ token, repo: env.GITHUB_REPO, branch: env.GITHUB_BRANCH || 'main' });
   }
   // A Vercel function's disk is read-only and thrown away, so saving there
   // would look like it worked and then vanish.
