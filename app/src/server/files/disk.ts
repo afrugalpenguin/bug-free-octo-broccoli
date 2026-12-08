@@ -21,7 +21,7 @@ export function diskStore(dir: string): FileStore {
       const text = r.replace(/\r\n/g, '\n');
       return { text, sha: sha(text) };
     },
-    async write(name, text, expected, _message) {
+    async write(name, text, expected) {
       const r = raw(name);
       const current = r === null ? null : sha(r.replace(/\r\n/g, '\n'));
       if (current !== expected) throw new Conflict(`${name} changed`);

@@ -1,12 +1,13 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { diskStore } from './disk';
 import { Conflict } from './types';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'fd-disk-')); });
+afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
 describe('disk store', () => {
   it('reads a file as LF text with a sha, and null for a missing one', async () => {
@@ -43,5 +44,28 @@ describe('disk store', () => {
     const s = diskStore(dir);
     await expect(s.read('../secrets.json' as never)).rejects.toThrow(/Not a data file/);
     await expect(s.write('x.json' as never, '', null, 'm')).rejects.toThrow(/Not a data file/);
+  });
+
+  it('keeps an LF file as LF when it is overwritten', async () => {
+    writeFileSync(join(dir, 'rotation.json'), '{\n  "a": 1\n}\n');
+    const s = diskStore(dir);
+    const r = (await s.read('rotation.json'))!;
+    await s.write('rotation.json', '{\n  "a": 2\n}\n', r.sha, 'msg');
+    expect(readFileSync(join(dir, 'rotation.json'), 'utf8')).toBe('{\n  "a": 2\n}\n');
+  });
+
+  it('refuses a sha for a file that does not exist', async () => {
+    const s = diskStore(dir);
+    await expect(s.write('swaps.json', '{}\n', 'f'.repeat(40), 'msg')).rejects.toThrow(Conflict);
+  });
+
+  it('moves the sha on after a write, so the old one conflicts', async () => {
+    writeFileSync(join(dir, 'rotation.json'), '{}\n');
+    const s = diskStore(dir);
+    const before = (await s.read('rotation.json'))!;
+    await s.write('rotation.json', '{\n  "a": 2\n}\n', before.sha, 'msg');
+    const after = (await s.read('rotation.json'))!;
+    expect(after.sha).not.toBe(before.sha);
+    await expect(s.write('rotation.json', '{}\n', before.sha, 'msg')).rejects.toThrow(Conflict);
   });
 });
