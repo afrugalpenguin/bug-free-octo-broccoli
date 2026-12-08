@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { swapDinnerAction } from '@/app/actions';
+import { errorText } from '@/server/action-errors';
 import { pageContext, parseWeek } from '@/server/context';
 import { DAYS, previewSwap, type PotPolicy } from '@/lib/plan/swaps';
 import { slotName } from '@/lib/plan/slots';
@@ -12,7 +13,7 @@ import type { Day } from '@/lib/plan/types';
 // macros do if she goes ahead, and a button to confirm.
 export default async function SwapDinner({ params, searchParams }: {
   params: Promise<{ week: string; day: string }>;
-  searchParams: Promise<{ q?: string; to?: string; policy?: string }>;
+  searchParams: Promise<{ q?: string; to?: string; policy?: string; error?: string }>;
 }) {
   const p = await params;
   const week = parseWeek(p.week);
@@ -24,6 +25,8 @@ export default async function SwapDinner({ params, searchParams }: {
   const current = plan.rotation.weeks[week].dinners[day];
   const currentName = current === 'scaffold:pizza' ? 'Pizza night' : plan.recipes[current]?.name ?? current;
   const back = `/week/${week}/swap/${day}`;
+  // A swap that failed comes back here with a code, never with text.
+  const error = errorText(q.error);
 
   if (!q.to || !base.recipes[q.to]) {
     const results = swapCandidates(base, q.q ?? '');
@@ -32,6 +35,7 @@ export default async function SwapDinner({ params, searchParams }: {
         <p className="small"><Link href={`/week/${week}#${day}`}>Back to week {week}</Link></p>
         <h1>Swap {dayLabel}, week {week}</h1>
         <p className="lede">Now: <strong>{currentName}</strong>. Pick what you would rather have.</p>
+        {error && <p className="callout warn">{error}</p>}
         <form className="row" style={{ marginBottom: '1rem' }}>
           <input className="text" type="search" name="q" defaultValue={q.q ?? ''} placeholder="Search recipes" style={{ flex: 1 }} />
           <button className="btn secondary">Search</button>
@@ -68,6 +72,7 @@ export default async function SwapDinner({ params, searchParams }: {
       <p className="small"><Link href={back}>Back to the list</Link></p>
       <h1>{dayLabel}, week {week}</h1>
       <p className="lede"><s>{currentName}</s> to <strong>{incoming.name}</strong></p>
+      {error && <p className="callout warn">{error}</p>}
 
       {pv.batches > 1 && <p className="callout">{incoming.name} serves {incoming.serves}, so it gets made x{pv.batches} to feed four.</p>}
       {pv.bankedPortions > 0 && <p className="callout good">That makes {pv.bankedPortions} more than tonight needs. They go in the freezer.</p>}

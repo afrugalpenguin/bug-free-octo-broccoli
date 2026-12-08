@@ -1,22 +1,23 @@
-// What every page needs: who is asking, their household's plan with its swaps
-// applied, their settings, and where today falls in the rota.
+// What every page needs: the plan with its swaps applied, this phone's
+// settings, and where today falls in the rota.
 
 import 'server-only';
+import { cookies } from 'next/headers';
 import { cache } from 'react';
-import { getDb } from '@/db';
 import { activeCycle, localDate, todaySlot } from '@/lib/plan/slots';
 import { WEEKS, type Cycle } from '@/lib/plan/types';
+import { getFileStore } from './files';
+import { loadPlan } from './plan-store';
 import { requireMember } from './session';
-import { getSettings, loadPlan } from './store';
+import { SETTINGS_COOKIE, settingsFromCookie } from './settings';
 
 export const pageContext = cache(async () => {
   const member = await requireMember();
-  const db = getDb();
-  const { base, plan, swaps } = await loadPlan(db, member.householdId);
-  const settings = await getSettings(db, member.householdId, member.userId, plan);
+  const { base, plan, swaps } = await loadPlan(getFileStore());
+  const settings = settingsFromCookie(plan, (await cookies()).get(SETTINGS_COOKIE)?.value);
   const today = localDate(new Date());
   return {
-    db, member, base, plan, swaps, settings, today,
+    member, base, plan, swaps, settings, today,
     todaySlot: todaySlot(plan, settings, today),
     cycle: activeCycle(plan, settings, today),
   };

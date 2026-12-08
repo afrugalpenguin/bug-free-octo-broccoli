@@ -1,21 +1,25 @@
 import { saveSettingsAction, signOutAction } from '@/app/actions';
 import { Field } from '@/components/Field';
+import { errorText } from '@/server/action-errors';
 import { pageContext } from '@/server/context';
 import { WEEKDAY_IDS, WEEKDAY_NAME } from '@/lib/plan/slots';
 
 const CYCLES: [string, string][] = [['auto', 'Auto'], ['1', 'Cycle 1 (double freezer bags)'], ['2', 'Cycle 2+ (single bags)']];
 
-export default async function Settings({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+export default async function Settings({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
   const { plan, settings, member } = await pageContext();
-  const saved = (await searchParams).saved;
+  const { saved, error: errorCode } = await searchParams;
+  // A save that failed comes back here with a code, never with text.
+  const error = errorText(errorCode);
   const allowed = plan.scaffold.defaults.delivery_days_allowed;
   return (
     <>
       <h1>Settings</h1>
-      {saved && <p className="callout good">Saved. The shared ones change for both of you straight away.</p>}
+      {saved && <p className="callout good">Saved on this phone.</p>}
+      {error && <p className="error">{error}</p>}
       <form action={saveSettingsAction} className="stack">
         <fieldset>
-          <legend>Shared with the household</legend>
+          <legend>This phone</legend>
           <Field id="delivery_day" label="Delivery day" hint="Prep is the day after delivery and has to land before the working week.">
             {p => (
               <select {...p} name="delivery_day" defaultValue={settings.delivery_day}>
@@ -34,9 +38,6 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               </label>
             ))}
           </fieldset>
-        </fieldset>
-        <fieldset>
-          <legend>Just for you</legend>
           <Field id="week_start_day" label="Week starts on" hint="Reading order only. It does not move delivery, prep or the roast.">
             {p => (
               <select {...p} name="week_start_day" defaultValue={settings.week_start_day}>

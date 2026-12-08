@@ -3,18 +3,21 @@ import { notFound } from 'next/navigation';
 import { restoreDinnerAction } from '@/app/actions';
 import { WeekHead } from '@/components/WeekHead';
 import { WeekTabs } from '@/components/WeekTabs';
+import { errorText } from '@/server/action-errors';
 import { pageContext, parseWeek } from '@/server/context';
 import { lunchboxDays, menuRows } from '@/lib/plan/view';
 
 export default async function WeekMenu({ params, searchParams }: {
-  params: Promise<{ week: string }>; searchParams: Promise<{ swapped?: string }>;
+  params: Promise<{ week: string }>; searchParams: Promise<{ swapped?: string; error?: string }>;
 }) {
   const week = parseWeek((await params).week);
   if (!week) notFound();
   const { plan, base, settings, todaySlot, swaps } = await pageContext();
   const w = plan.rotation.weeks[week];
   const rows = menuRows(plan, base, week, settings);
-  const swappedNow = (await searchParams).swapped;
+  const { swapped: swappedNow, error: errorCode } = await searchParams;
+  // A put-back that failed comes back here with a code, never with text.
+  const error = errorText(errorCode);
   const who = (day: string) => swaps.find(s => s.week === week && s.day === day);
 
   return (
@@ -22,6 +25,7 @@ export default async function WeekMenu({ params, searchParams }: {
       <WeekHead plan={plan} week={week} />
       <WeekTabs week={week} current="Menu" />
       {swappedNow && <p className="callout good">Swapped. The basket and the Saturday cook-through have caught up.</p>}
+      {error && <p className="callout warn">{error}</p>}
 
       <ul className="menu-list">
         {rows.map(r => {
@@ -40,7 +44,7 @@ export default async function WeekMenu({ params, searchParams }: {
               {r.swapped && (
                 <div className="menu-sub">
                   Rota default: {r.defaultName}{r.batches > 1 ? `. Make it x${r.batches} to feed four.` : ''}
-                  {swap?.createdAt ? ` Swapped ${swap.createdAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.` : ''}
+                  {swap?.at ? ` Swapped ${new Date(`${swap.at}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.` : ''}
                 </div>
               )}
               {r.seasonal.map(s => (

@@ -2,19 +2,19 @@
 
 // Adding and editing recipes, and adding a food off a packet label. The
 // editor runs in the browser, so everything it sends is checked again here:
-// every food key must be one this household has, every number has to be
-// sane, and nothing the browser sends picks the household.
+// every food key must be one the plan has, and every number has to be sane.
 
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { getDb } from '@/db';
 import { extractRecipeFromHtml } from '@/lib/import';
 import { fetchRecipePage, SafeFetchError } from '@/lib/import/safe-fetch';
 import type { Recipe } from '@/lib/plan/types';
 import { AISLES } from '@/lib/plan/basket';
+import { storeErrorMessage } from '@/server/action-errors';
+import { getFileStore } from '@/server/files';
+import { loadBasePlan, saveFood, saveRecipe } from '@/server/plan-store';
 import { memberOrThrow } from '@/server/session';
-import { getRecipeRow, Invalid, loadBasePlan, saveFood, saveRecipe } from '@/server/store';
 
 const AISLE_KEYS = AISLES.map(([k]) => k) as [string, ...string[]];
 
@@ -44,13 +44,21 @@ const slug = (s: string) => {
   return k in Object.prototype ? `${k}_1` : k;
 };
 
+// A lost race, GitHub trouble or a clash goes back to the editor as a
+// message, so the form keeps what was typed. Anything else is a real fault.
+function errorOrThrow(e: unknown): { error: string } {
+  const error = storeErrorMessage(e);
+  if (error === null) throw e;
+  return { error };
+}
+
 export async function saveRecipeAction(raw: RecipePayload): Promise<{ error: string }> {
-  const m = await memberOrThrow();
+  await memberOrThrow();
   const parsed = Payload.safeParse(raw);
   if (!parsed.success) return { error: 'Something in the form is not right - check the numbers and try again.' };
   const p = parsed.data;
-  const db = getDb();
-  const plan = await loadBasePlan(db, m.householdId);
+  let plan;
+  try { plan = await loadBasePlan(getFileStore()); } catch (e) { return errorOrThrow(e); }
   const missing = p.ingredients.filter(i => !Object.hasOwn(plan.foods, i.food)).map(i => i.food);
   if (missing.length) return { error: `These foods are not in the food table: ${missing.join(', ')}` };
 
@@ -67,7 +75,7 @@ export async function saveRecipeAction(raw: RecipePayload): Promise<{ error: str
 
   // Editing keeps every field the form does not show (splits, finishers,
   // `from` links, tags), so editing a rota recipe here cannot break the rota.
-  const before: Partial<Recipe> = isNew ? { category: 'bank' } : (await getRecipeRow(db, m.householdId, id))!.data as Recipe;
+  const before: Partial<Recipe> = isNew ? { category: 'bank' } : plan.recipes[id];
   const data: Recipe = {
     ...before,
     name: p.name,
@@ -83,10 +91,9 @@ export async function saveRecipeAction(raw: RecipePayload): Promise<{ error: str
   for (const k of Object.keys(data) as (keyof Recipe)[]) if (data[k] === undefined) delete data[k];
 
   try {
-    await saveRecipe(db, m.householdId, m.userId, id, data, isNew);
+    await saveRecipe(getFileStore(), id, data, isNew);
   } catch (e) {
-    if (e instanceof Invalid) return { error: e.message };
-    throw e;
+    return errorOrThrow(e);
   }
   revalidatePath('/', 'layout');
   redirect(`/recipes/${id}?saved=1`);
@@ -117,15 +124,18 @@ const NewFood = z.object({
 // A food off a packet label, per 100g. It goes in as a product, the way
 // products.json holds the things McCance and Widdowson has no entry for.
 export async function addFoodAction(raw: z.infer<typeof NewFood>): Promise<{ key: string } | { error: string }> {
-  const m = await memberOrThrow();
+  await memberOrThrow();
   const parsed = NewFood.safeParse(raw);
   if (!parsed.success) return { error: 'Check the label numbers - they are per 100g, so none can be over 100 except kcal.' };
   const { name, ...per } = parsed.data;
   if (per.protein + per.carbs + per.fat + per.fibre > 100.5) return { error: 'Those add up to more than 100g per 100g.' };
-  const db = getDb();
-  const plan = await loadBasePlan(db, m.householdId);
-  let key = slug(name);
-  for (let n = 2; Object.hasOwn(plan.foods, key); n++) key = `${slug(name)}_${n}`;
-  await saveFood(db, m.householdId, key, { per_100g: per, source: 'label', label_name: name });
-  return { key };
+  try {
+    const plan = await loadBasePlan(getFileStore());
+    let key = slug(name);
+    for (let n = 2; Object.hasOwn(plan.foods, key); n++) key = `${slug(name)}_${n}`;
+    await saveFood(getFileStore(), key, { per_100g: per, source: 'label', label_name: name });
+    return { key };
+  } catch (e) {
+    return errorOrThrow(e);
+  }
 }

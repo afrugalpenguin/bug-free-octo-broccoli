@@ -1,18 +1,21 @@
 'use server';
 
-// Every write the app makes. Each action works out the household from the
-// session first, then checks its inputs against what exists, so a forged POST
-// with someone else's ids or a made-up day gets an error and changes nothing.
+// Every write the app makes. Each action checks who is asking first, then
+// checks its inputs against what exists, so a forged POST with a made-up day
+// or recipe gets an error and changes nothing.
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { headers } from 'next/headers';
-import { getDb } from '@/db';
+import { cookies, headers } from 'next/headers';
 import { DAYS, type PotPolicy } from '@/lib/plan/swaps';
+import type { Settings } from '@/lib/plan/slots';
 import type { Day } from '@/lib/plan/types';
+import { orBack } from '@/server/action-errors';
 import { getAuth, googleEnabled } from '@/server/auth';
+import { getFileStore } from '@/server/files';
+import { Invalid, loadBasePlan, restoreDinner, saveSwap } from '@/server/plan-store';
 import { memberOrThrow } from '@/server/session';
-import { Invalid, loadBasePlan, restoreDinner, saveSettings, saveSwap } from '@/server/store';
+import { SETTINGS_COOKIE, SETTINGS_MAX_AGE, validateSettings } from '@/server/settings';
 import { parseWeek } from '@/server/context';
 
 const str = (f: FormData, k: string) => {
@@ -30,33 +33,42 @@ function weekAndDay(f: FormData): { week: string; day: Day } {
 // ----------------------------------------------------------------- swaps
 
 export async function swapDinnerAction(f: FormData) {
-  const m = await memberOrThrow();
+  await memberOrThrow();
   const { week, day } = weekAndDay(f);
-  const policy = str(f, 'potPolicy') === 'shrink' ? 'shrink' : 'bank';
-  await saveSwap(getDb(), m.householdId, m.userId, { week, day, recipeId: str(f, 'recipeId'), potPolicy: policy as PotPolicy });
+  const recipeId = str(f, 'recipeId');
+  const policy: PotPolicy = str(f, 'potPolicy') === 'shrink' ? 'shrink' : 'bank';
+  // If it fails I go back to the same preview, so trying again is one tap.
+  // An id that isn't even shaped like one goes back to the list instead.
+  const back = /^[a-z0-9_]{1,80}$/.test(recipeId)
+    ? `/week/${week}/swap/${day}?to=${recipeId}${policy === 'shrink' ? '&policy=shrink' : ''}`
+    : `/week/${week}/swap/${day}`;
+  await orBack(back, () => saveSwap(getFileStore(), { week, day, recipeId, potPolicy: policy }));
   revalidatePath('/', 'layout');
   redirect(`/week/${week}?swapped=${day}#${day}`);
 }
 
 export async function restoreDinnerAction(f: FormData) {
-  const m = await memberOrThrow();
+  await memberOrThrow();
   const { week, day } = weekAndDay(f);
-  await restoreDinner(getDb(), m.householdId, week, day);
+  await orBack(`/week/${week}`, () => restoreDinner(getFileStore(), week, day));
   revalidatePath('/', 'layout');
   redirect(`/week/${week}#${day}`);
 }
 
 // -------------------------------------------------------------- settings
 
+// Settings are this phone's own, so saving them is a cookie, not a commit.
 export async function saveSettingsAction(f: FormData) {
-  const m = await memberOrThrow();
-  const db = getDb();
-  const plan = await loadBasePlan(db, m.householdId);
-  await saveSettings(db, m.householdId, m.userId, plan, {
+  await memberOrThrow();
+  const s: Settings = {
     delivery_day: str(f, 'delivery_day'),
     week_start_day: str(f, 'week_start_day'),
     anchor_date: str(f, 'anchor_date'),
     current_cycle: str(f, 'current_cycle'),
+  };
+  await orBack('/settings', async () => validateSettings(await loadBasePlan(getFileStore()), s));
+  (await cookies()).set(SETTINGS_COOKIE, JSON.stringify(s), {
+    httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: SETTINGS_MAX_AGE,
   });
   revalidatePath('/', 'layout');
   redirect('/settings?saved=1');
