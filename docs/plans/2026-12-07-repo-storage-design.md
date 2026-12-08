@@ -47,13 +47,13 @@ Commit messages pass the `commit-msg` hook format, for example
 
 ## Sign-in
 
-- The passphrase is in `APP_PASSPHRASE`. The app refuses to start unless it is
-  at least 4 words, because without a database it can't count failed attempts
-  reliably.
+- The passphrase is in `APP_PASSPHRASE`. Unless it is at least 4 words, every
+  request fails, because without a database the app can't count failed
+  attempts reliably.
 - Every attempt waits 1 second. The passphrase is compared in constant time.
 - A match sets a cookie signed with `SESSION_SECRET`: `HttpOnly`, `Secure`,
   `SameSite=Lax`, lasting 180 days. Changing either secret signs us both out.
-- Middleware sends every route except `/sign-in` to sign-in when the cookie is
+- The proxy sends every route except `/sign-in` to sign-in when the cookie is
   missing or invalid. Every server action checks the cookie itself as well.
 - With one shared passphrase the app can't tell us apart, so nothing records
   who made a change. Commits show as me, because it's my token.

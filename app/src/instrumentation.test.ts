@@ -8,11 +8,11 @@ beforeEach(() => {
 });
 
 describe('register', () => {
-  it('starts with good sign-in settings', async () => {
+  it('passes with good sign-in settings', async () => {
     await expect(register()).resolves.toBeUndefined();
   });
 
-  it('refuses to start with a weak passphrase or a short secret', async () => {
+  it('fails, so every request fails, with a weak passphrase or a short secret', async () => {
     vi.stubEnv('APP_PASSPHRASE', 'two words');
     await expect(register()).rejects.toThrow('APP_PASSPHRASE');
     vi.stubEnv('APP_PASSPHRASE', 'one two three four');
