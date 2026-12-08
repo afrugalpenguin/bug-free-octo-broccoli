@@ -172,6 +172,26 @@ describe('a broken swaps.json', () => {
     }
   });
 
+  // Reading skips a bad entry, but a save would write the file back without
+  // it, so I refuse the save and leave the file exactly as it was.
+  it('is never overwritten by a save when one entry is bad', async () => {
+    const text = `${JSON.stringify({
+      _note: 'x',
+      swaps: [
+        { week: '2', day: 'mon', recipeId: 'ee_goulash', potPolicy: 'bank' },
+        { week: '9', day: 'tue', recipeId: 'x', potPolicy: 'bank' },
+      ],
+    }, null, 2)}\n`;
+    await fs.write('swaps.json', text, null, 'm');
+    expect(await listSwaps(fs)).toHaveLength(1);
+    const c = counting(fs);
+    await expect(saveSwap(c.store, { week: '1', day: 'tue', recipeId: 'ee_goulash', potPolicy: 'bank' }))
+      .rejects.toThrow('data/swaps.json is not a list of swaps. Fix it by hand before swapping again.');
+    await expect(restoreDinner(c.store, '2', 'mon')).rejects.toThrow(/Fix it by hand/);
+    expect(c.writes).toEqual([]);
+    expect(raw('swaps.json')).toBe(text);
+  });
+
   it('skips an entry whose date is not a string', async () => {
     const doc = { _note: 'x', swaps: [{ week: '1', day: 'tue', recipeId: 'ee_goulash', potPolicy: 'bank', at: 5 }] };
     await fs.write('swaps.json', JSON.stringify(doc), null, 'm');

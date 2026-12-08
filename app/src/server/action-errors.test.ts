@@ -21,10 +21,10 @@ afterEach(() => {
   dir = undefined;
 });
 
-function brokenSwapsStore() {
+function brokenSwapsStore(text = '{ not json') {
   dir = mkdtempSync(join(tmpdir(), 'fd-errs-'));
   cpSync(DATA_DIR, dir, { recursive: true });
-  writeFileSync(join(dir, 'swaps.json'), '{ not json');
+  writeFileSync(join(dir, 'swaps.json'), text);
   return diskStore(dir);
 }
 
@@ -64,6 +64,11 @@ describe('errorCode', () => {
 
   it('knows a broken swaps.json, which is a plain Error', async () => {
     const fs = brokenSwapsStore();
+    await expect(restoreDinner(fs, '1', 'tue')).rejects.toSatisfy(e => errorCode(e) === 'swaps_file');
+  });
+
+  it('knows a swaps.json with one bad entry in it', async () => {
+    const fs = brokenSwapsStore(JSON.stringify({ swaps: [{ week: '9', day: 'tue', recipeId: 'x', potPolicy: 'bank' }] }));
     await expect(restoreDinner(fs, '1', 'tue')).rejects.toSatisfy(e => errorCode(e) === 'swaps_file');
   });
 

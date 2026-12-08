@@ -103,7 +103,8 @@ Agreed as I went, and already in the code:
    nothing.
 3. **A broken `swaps.json`** reads as no swaps, so the pages still work, but
    blocks any swap or restore until I fix it by hand. Saving over it would
-   lose whatever was in it.
+   lose whatever was in it. The same goes for a file with one bad entry:
+   pages skip that entry, but saves are blocked until I fix it.
 4. **The session key folds in the passphrase.** Cookies are signed with a key
    made from `SESSION_SECRET` and a hash of the normalised passphrase, so
    changing either secret signs us both out. Fixing the passphrase's case or

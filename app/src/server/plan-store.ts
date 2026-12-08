@@ -64,23 +64,26 @@ const isSwap = (s: unknown): s is Swap => {
 };
 
 // Null for a file that isn't JSON or isn't { swaps: [...] }. Single entries
-// that don't look like a swap are dropped rather than failing the whole file.
-function parseSwaps(text: string): SwapsDoc | null {
+// that don't look like a swap are dropped rather than failing the whole file,
+// and allValid says whether any were.
+function parseSwaps(text: string): { doc: SwapsDoc; allValid: boolean } | null {
   let doc: unknown;
   try { doc = JSON.parse(text); } catch { return null; }
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return null;
   const d = doc as Partial<SwapsDoc>;
   if (!Array.isArray(d.swaps)) return null;
-  return { ...d, _note: d._note ?? SWAPS_NOTE, swaps: d.swaps.filter(isSwap) };
+  const swaps = d.swaps.filter(isSwap);
+  return { doc: { ...d, _note: d._note ?? SWAPS_NOTE, swaps }, allValid: swaps.length === d.swaps.length };
 }
 
 // A save has to start from the file as it is. If someone has broken it by
-// hand I refuse to save rather than write over whatever they meant.
+// hand, even one entry, I refuse to save rather than write over whatever
+// they meant: saving would quietly drop the entries I can't read.
 function swapsToEdit(text: string | null): SwapsDoc {
   if (text === null) return { _note: SWAPS_NOTE, swaps: [] };
-  const doc = parseSwaps(text);
-  if (!doc) throw new Error('data/swaps.json is not a list of swaps. Fix it by hand before swapping again.');
-  return doc;
+  const parsed = parseSwaps(text);
+  if (!parsed?.allValid) throw new Error('data/swaps.json is not a list of swaps. Fix it by hand before swapping again.');
+  return parsed.doc;
 }
 
 // Sorted so the file diffs cleanly whatever order we swapped in.
@@ -93,8 +96,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 export async function listSwaps(fs: FileStore): Promise<Swap[]> {
   const r = await fs.read('swaps.json');
   if (!r) return [];
-  const doc = parseSwaps(r.text);
-  if (doc) return doc.swaps;
+  const parsed = parseSwaps(r.text);
+  if (parsed) return parsed.doc.swaps;
   console.warn('data/swaps.json is not a list of swaps; showing the rota without them');
   return [];
 }
