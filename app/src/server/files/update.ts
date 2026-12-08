@@ -8,10 +8,17 @@ import { commitSubject } from './json';
 
 const TRIES = 3;
 
+// Before a retry I wait a random 200-500ms, so two saves that clashed don't
+// just clash again on the next go. The tests pass their own sleep.
+const realSleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+const pause = () => 200 + Math.random() * 300;
+
 export async function updateFile(
   store: FileStore, name: DataFile, change: (text: string | null) => string | null, message: string,
+  { sleep = realSleep }: { sleep?: (ms: number) => Promise<void> } = {},
 ) {
   for (let i = 0; i < TRIES; i++) {
+    if (i > 0) await sleep(pause());
     const current = await store.read(name, { fresh: true });
     const before = current?.text ?? null;
     const next = change(before);

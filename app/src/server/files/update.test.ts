@@ -27,6 +27,9 @@ function shared(others: number, text: string | null = '{}\n') {
   return { store, get text() { return current; }, reads, writes };
 }
 
+// The pause between retries, skipped so the tests stay quick.
+const noSleep = async () => {};
+
 describe('updateFile', () => {
   it('applies the change and writes it with the sha it read', async () => {
     const f = shared(0);
@@ -64,7 +67,7 @@ describe('updateFile', () => {
 
   it('re-reads and re-applies after a conflict, keeping both edits', async () => {
     const f = shared(2);
-    await updateFile(f.store, 'swaps.json', t => `${t}x`, 'msg');
+    await updateFile(f.store, 'swaps.json', t => `${t}x`, 'msg', { sleep: noSleep });
     expect(f.text).toBe('{}\nyyx');
     expect(f.reads).toEqual([true, true, true]);
     expect(f.writes.map(w => w.sha)).toEqual(['s0', 's1', 's2']);
@@ -72,8 +75,30 @@ describe('updateFile', () => {
 
   it('gives up after 3 tries', async () => {
     const f = shared(3);
-    await expect(updateFile(f.store, 'swaps.json', t => `${t}x`, 'msg')).rejects.toThrow(SaveConflict);
+    await expect(updateFile(f.store, 'swaps.json', t => `${t}x`, 'msg', { sleep: noSleep }))
+      .rejects.toThrow(SaveConflict);
     expect(f.writes).toHaveLength(3);
+  });
+
+  it('pauses a jittered 200-500ms before each retry, and not after the last', async () => {
+    const f = shared(3);
+    const log: string[] = [];
+    const reads = f.store.read;
+    f.store.read = (n, o) => { log.push('read'); return reads(n, o); };
+    const sleep = async (ms: number) => {
+      expect(ms).toBeGreaterThanOrEqual(200);
+      expect(ms).toBeLessThanOrEqual(500);
+      log.push('sleep');
+    };
+    await expect(updateFile(f.store, 'swaps.json', t => `${t}x`, 'msg', { sleep })).rejects.toThrow(SaveConflict);
+    expect(log).toEqual(['read', 'sleep', 'read', 'sleep', 'read']);
+  });
+
+  it('does not pause when the first write goes through', async () => {
+    const f = shared(0);
+    let slept = 0;
+    await updateFile(f.store, 'swaps.json', t => `${t}x`, 'msg', { sleep: async () => { slept++; } });
+    expect(slept).toBe(0);
   });
 
   it('cleans the message up as a commit subject', async () => {

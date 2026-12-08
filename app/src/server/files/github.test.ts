@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { githubStore } from './github';
-import { Conflict, StorageUnavailable } from './types';
+import { Conflict, SaveConflict, StorageUnavailable } from './types';
+import { updateFile } from './update';
 
 type Call = { method: string; url: string; body?: Record<string, string> };
 
@@ -208,5 +209,40 @@ describe('github store', () => {
   it('refuses a bad repo name and any file not on the list', async () => {
     expect(() => githubStore({ ...opts(fakeGitHub()), repo: '../evil' })).toThrow();
     await expect(githubStore(opts(fakeGitHub())).read('../x' as never)).rejects.toThrow(/Not a data file/);
+  });
+});
+
+// updateFile and the GitHub store together, so the 409 the store turns into
+// a Conflict really does make updateFile read again and retry.
+describe('updateFile against the github store', () => {
+  // The fake GitHub, where the other person commits to the file just before
+  // each of my first `others` PUTs land, so mine gets a 409.
+  function racing(others: number) {
+    const f = fakeGitHub({ 'data/swaps.json': 'a' });
+    const them = githubStore(opts(f));
+    const fetch = (async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'PUT' && others-- > 0) {
+        const r = (await them.read('swaps.json', { fresh: true }))!;
+        await them.write('swaps.json', `${r.text}y`, r.sha, 'theirs');
+      }
+      return f.fetch(url, init);
+    }) as typeof globalThis.fetch;
+    return { f, store: githubStore({ ...opts(f), fetch }) };
+  }
+  const noSleep = async () => {};
+  const puts = (f: ReturnType<typeof fakeGitHub>) => f.calls.filter(c => c.method === 'PUT' && c.body?.message === 'mine');
+
+  it('reads again after a 409 and keeps both edits', async () => {
+    const { f, store } = racing(1);
+    await updateFile(store, 'swaps.json', t => `${t}x`, 'mine', { sleep: noSleep });
+    expect(f.files['data/swaps.json']).toBe('ayx');
+    expect(puts(f).map(c => c.body!.sha)).toEqual(['sha1', 'sha2']);
+  });
+
+  it('gives up after 3 tries', async () => {
+    const { f, store } = racing(3);
+    await expect(updateFile(store, 'swaps.json', t => `${t}x`, 'mine', { sleep: noSleep })).rejects.toThrow(SaveConflict);
+    expect(puts(f)).toHaveLength(3);
+    expect(f.files['data/swaps.json']).toBe('ayyy');
   });
 });
