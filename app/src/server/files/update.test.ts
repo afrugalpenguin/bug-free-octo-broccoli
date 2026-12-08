@@ -1,47 +1,78 @@
 import { describe, expect, it } from 'vitest';
 import { updateFile } from './update';
-import { Conflict, SaveConflict, type FileStore } from './types';
+import { Conflict, SaveConflict, StorageUnavailable, type FileStore } from './types';
 
-// A store whose writes fail with Conflict the first `conflicts` times.
-function flaky(conflicts: number, text: string | null = '{}\n') {
+// A store that checks the sha like the real ones do. The first `others` writes
+// find that someone else saved first: their edit appends 'y' and moves the sha
+// on, so my write is refused.
+function shared(others: number, text: string | null = '{}\n') {
   let current = text;
-  let n = 0;
+  let version = 0;
   const reads: boolean[] = [];
+  const writes: { sha: string | null; message: string }[] = [];
   const store: FileStore = {
-    async read(_name, opts) { reads.push(!!opts?.fresh); return current === null ? null : { text: current, sha: `s${n}` }; },
-    async write(_name, t) { if (n++ < conflicts) throw new Conflict('moved'); current = t; },
+    async read(_name, opts) {
+      reads.push(!!opts?.fresh);
+      return current === null ? null : { text: current, sha: `s${version}` };
+    },
+    async write(_name, t, sha, message) {
+      writes.push({ sha, message });
+      if (others-- > 0) { current = `${current ?? ''}y`; version++; }
+      const now = current === null ? null : `s${version}`;
+      if (sha !== now) throw new Conflict('moved');
+      current = t;
+      version++;
+    },
   };
-  return { store, get text() { return current; }, reads };
+  return { store, get text() { return current; }, reads, writes };
 }
 
 describe('updateFile', () => {
-  it('applies the change and writes it', async () => {
-    const f = flaky(0);
+  it('applies the change and writes it with the sha it read', async () => {
+    const f = shared(0);
     await updateFile(f.store, 'swaps.json', t => `${t}x`, 'msg');
     expect(f.text).toBe('{}\nx');
+    expect(f.writes).toEqual([{ sha: 's0', message: 'msg' }]);
   });
 
-  it('passes null for a missing file', async () => {
-    const f = flaky(0, null);
+  it('passes null for a missing file and creates it', async () => {
+    const f = shared(0, null);
     await updateFile(f.store, 'swaps.json', t => (t === null ? 'new' : 'old'), 'msg');
     expect(f.text).toBe('new');
+    expect(f.writes).toEqual([{ sha: null, message: 'msg' }]);
   });
 
-  it('re-reads and re-applies after a conflict, always reading fresh', async () => {
-    const f = flaky(2);
+  it('re-reads and re-applies after a conflict, keeping both edits', async () => {
+    const f = shared(2);
     await updateFile(f.store, 'swaps.json', t => `${t}x`, 'msg');
-    expect(f.text).toBe('{}\nx');
+    expect(f.text).toBe('{}\nyyx');
     expect(f.reads).toEqual([true, true, true]);
+    expect(f.writes.map(w => w.sha)).toEqual(['s0', 's1', 's2']);
   });
 
   it('gives up after 3 tries', async () => {
-    const f = flaky(3);
+    const f = shared(3);
     await expect(updateFile(f.store, 'swaps.json', t => `${t}x`, 'msg')).rejects.toThrow(SaveConflict);
+    expect(f.writes).toHaveLength(3);
+  });
+
+  it('cleans the message up as a commit subject', async () => {
+    const f = shared(0);
+    await updateFile(f.store, 'swaps.json', t => `${t}x`, `feat(recipes):\n add ${'x'.repeat(100)}`);
+    expect(f.writes[0].message).toMatch(/^feat\(recipes\): add x+\.\.\.$/);
+    expect(f.writes[0].message).toHaveLength(72);
   });
 
   it('lets an error from the change through without retrying', async () => {
-    const f = flaky(0);
+    const f = shared(0);
     await expect(updateFile(f.store, 'swaps.json', () => { throw new Error('bad'); }, 'msg')).rejects.toThrow('bad');
+    expect(f.reads).toHaveLength(1);
+  });
+
+  it('does not retry when storage is unavailable', async () => {
+    const f = shared(0);
+    f.store.write = async () => { throw new StorageUnavailable('down'); };
+    await expect(updateFile(f.store, 'swaps.json', t => `${t}x`, 'msg')).rejects.toThrow(StorageUnavailable);
     expect(f.reads).toHaveLength(1);
   });
 });

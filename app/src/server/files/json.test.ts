@@ -28,6 +28,14 @@ describe('appendEntry', () => {
   it('refuses text that is not an object', () => {
     expect(() => appendEntry('[]\n', 'a', 1)).toThrow();
   });
+
+  it('refuses a key that is already there', () => {
+    expect(() => appendEntry('{\n  "a": 1\n}\n', 'a', 2)).toThrow();
+  });
+
+  it('refuses an undefined value', () => {
+    expect(() => appendEntry('{}\n', 'a', undefined)).toThrow();
+  });
 });
 
 describe('commitSubject', () => {
@@ -36,5 +44,16 @@ describe('commitSubject', () => {
     const long = commitSubject(`feat(recipes): add ${'x'.repeat(100)}`);
     expect(long.length).toBe(72);
     expect(long.endsWith('...')).toBe(true);
+  });
+
+  it('collapses whitespace so a pasted name stays on one line', () => {
+    expect(commitSubject('  feat(recipes):  add\n  chilli\t ')).toBe('feat(recipes): add chilli');
+  });
+
+  it('never cuts an emoji in half', () => {
+    const head = `feat(x): ${'a'.repeat(59)}`; // 68 code points
+    const long = commitSubject(`${head}${'\u{1F336}'.repeat(10)}`);
+    expect(long).toBe(`${head}\u{1F336}...`);
+    expect(Array.from(long)).toHaveLength(72);
   });
 });
