@@ -1579,6 +1579,7 @@ import { DATA_DIR } from '@/lib/plan/load-files';
 import { makeSessionToken, SESSION_COOKIE } from './passphrase';
 
 const SECRET = 's'.repeat(32);
+const AUTH = { passphrase: 'one two three four', secret: SECRET };
 let cookie: string | undefined;
 let dir: string;
 
@@ -1607,13 +1608,13 @@ describe('session', () => {
     expect(await isSignedIn()).toBe(false);
     cookie = 'v1.99999999999999.forged';
     expect(await isSignedIn()).toBe(false);
-    cookie = makeSessionToken(SECRET);
+    cookie = makeSessionToken(AUTH);
     expect(await isSignedIn()).toBe(true);
   });
 
   it('an expired cookie is not signed in', async () => {
     const { isSignedIn } = await import('./session');
-    cookie = makeSessionToken(SECRET, Date.now() - 181 * 24 * 60 * 60 * 1000);
+    cookie = makeSessionToken(AUTH, Date.now() - 181 * 24 * 60 * 60 * 1000);
     expect(await isSignedIn()).toBe(false);
   });
 
@@ -1652,7 +1653,7 @@ import { authConfig, SESSION_COOKIE, sessionValid } from './passphrase';
 
 export const isSignedIn = cache(async () => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  return !!token && sessionValid(authConfig().secret, token);
+  return !!token && sessionValid(authConfig(), token);
 });
 
 // For pages: send anyone not signed in to the sign-in page.
@@ -1678,7 +1679,7 @@ import { authConfig, SESSION_COOKIE, sessionValid } from './server/passphrase';
 
 export function proxy(req: NextRequest) {
   const token = req.cookies.get(SESSION_COOKIE)?.value;
-  if (token && sessionValid(authConfig().secret, token)) return NextResponse.next();
+  if (token && sessionValid(authConfig(), token)) return NextResponse.next();
   return NextResponse.redirect(new URL('/sign-in', req.url));
 }
 
@@ -1696,9 +1697,9 @@ In `actions.ts`, replace the three sign-in and sign-out actions with these two, 
 export async function signInAction(f: FormData) {
   // Every attempt waits a second, right or wrong, to slow down guessing.
   await new Promise(r => setTimeout(r, 1000));
-  const { passphrase, secret } = authConfig();
-  if (!passphraseMatches(str(f, 'passphrase'), passphrase)) redirect('/sign-in?error=1');
-  (await cookies()).set(SESSION_COOKIE, makeSessionToken(secret), {
+  const auth = authConfig();
+  if (!passphraseMatches(str(f, 'passphrase'), auth.passphrase)) redirect('/sign-in?error=1');
+  (await cookies()).set(SESSION_COOKIE, makeSessionToken(auth), {
     httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/',
     maxAge: SESSION_DAYS * 24 * 60 * 60,
   });
