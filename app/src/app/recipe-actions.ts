@@ -14,7 +14,7 @@ import { AISLES } from '@/lib/plan/basket';
 import { storeErrorMessage } from '@/server/action-errors';
 import { getFileStore } from '@/server/files';
 import { loadBasePlan, saveFood, saveRecipe } from '@/server/plan-store';
-import { memberOrThrow } from '@/server/session';
+import { signedInOrThrow } from '@/server/session';
 
 const AISLE_KEYS = AISLES.map(([k]) => k) as [string, ...string[]];
 
@@ -53,7 +53,7 @@ function errorOrThrow(e: unknown): { error: string } {
 }
 
 export async function saveRecipeAction(raw: RecipePayload): Promise<{ error: string }> {
-  await memberOrThrow();
+  await signedInOrThrow();
   const parsed = Payload.safeParse(raw);
   if (!parsed.success) return { error: 'Something in the form is not right - check the numbers and try again.' };
   const p = parsed.data;
@@ -100,7 +100,7 @@ export async function saveRecipeAction(raw: RecipePayload): Promise<{ error: str
 }
 
 export async function importFromUrlAction(url: string) {
-  await memberOrThrow();
+  await signedInOrThrow();
   try {
     const page = await fetchRecipePage(url);
     const r = extractRecipeFromHtml(page.html, page.url);
@@ -124,7 +124,7 @@ const NewFood = z.object({
 // A food off a packet label, per 100g. It goes in as a product, the way
 // products.json holds the things McCance and Widdowson has no entry for.
 export async function addFoodAction(raw: z.infer<typeof NewFood>): Promise<{ key: string } | { error: string }> {
-  await memberOrThrow();
+  await signedInOrThrow();
   const parsed = NewFood.safeParse(raw);
   if (!parsed.success) return { error: 'Check the label numbers - they are per 100g, so none can be over 100 except kcal.' };
   const { name, ...per } = parsed.data;

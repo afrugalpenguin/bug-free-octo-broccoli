@@ -8,16 +8,16 @@ import { activeCycle, localDate, todaySlot } from '@/lib/plan/slots';
 import { WEEKS, type Cycle } from '@/lib/plan/types';
 import { getFileStore } from './files';
 import { loadPlan } from './plan-store';
-import { requireMember } from './session';
+import { requireSignedIn } from './session';
 import { SETTINGS_COOKIE, settingsFromCookie } from './settings';
 
 export const pageContext = cache(async () => {
-  const member = await requireMember();
+  await requireSignedIn();
   const { base, plan, swaps } = await loadPlan(getFileStore());
   const settings = settingsFromCookie(plan, (await cookies()).get(SETTINGS_COOKIE)?.value);
   const today = localDate(new Date());
   return {
-    member, base, plan, swaps, settings, today,
+    base, plan, swaps, settings, today,
     todaySlot: todaySlot(plan, settings, today),
     cycle: activeCycle(plan, settings, today),
   };

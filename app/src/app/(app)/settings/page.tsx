@@ -7,7 +7,7 @@ import { WEEKDAY_IDS, WEEKDAY_NAME } from '@/lib/plan/slots';
 const CYCLES: [string, string][] = [['auto', 'Auto'], ['1', 'Cycle 1 (double freezer bags)'], ['2', 'Cycle 2+ (single bags)']];
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
-  const { plan, settings, member } = await pageContext();
+  const { plan, settings } = await pageContext();
   const { saved, error: errorCode } = await searchParams;
   // A save that failed comes back here with a code, never with text.
   const error = errorText(errorCode);
@@ -49,7 +49,6 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <button className="btn">Save</button>
       </form>
       <section className="block" style={{ marginTop: '1.5rem' }}>
-        <p className="small muted">Signed in as {member.email}</p>
         <form action={signOutAction}><button className="btn secondary small">Sign out</button></form>
       </section>
     </>

@@ -1,20 +1,20 @@
 'use server';
 
-// Every write the app makes. Each action checks who is asking first, then
+// Every write the app makes. Each action checks the sign-in cookie first, then
 // checks its inputs against what exists, so a forged POST with a made-up day
 // or recipe gets an error and changes nothing.
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { cookies, headers } from 'next/headers';
+import { cookies } from 'next/headers';
 import { DAYS, type PotPolicy } from '@/lib/plan/swaps';
 import type { Settings } from '@/lib/plan/slots';
 import type { Day } from '@/lib/plan/types';
 import { orBack } from '@/server/action-errors';
-import { getAuth, googleEnabled } from '@/server/auth';
 import { getFileStore } from '@/server/files';
+import { authConfig, makeSessionToken, passphraseMatches, SESSION_COOKIE, SESSION_DAYS } from '@/server/passphrase';
 import { Invalid, loadBasePlan, restoreDinner, saveSwap } from '@/server/plan-store';
-import { memberOrThrow } from '@/server/session';
+import { signedInOrThrow } from '@/server/session';
 import { SETTINGS_COOKIE, SETTINGS_MAX_AGE, validateSettings } from '@/server/settings';
 import { parseWeek } from '@/server/context';
 
@@ -33,7 +33,7 @@ function weekAndDay(f: FormData): { week: string; day: Day } {
 // ----------------------------------------------------------------- swaps
 
 export async function swapDinnerAction(f: FormData) {
-  await memberOrThrow();
+  await signedInOrThrow();
   const { week, day } = weekAndDay(f);
   const recipeId = str(f, 'recipeId');
   const policy: PotPolicy = str(f, 'potPolicy') === 'shrink' ? 'shrink' : 'bank';
@@ -48,7 +48,7 @@ export async function swapDinnerAction(f: FormData) {
 }
 
 export async function restoreDinnerAction(f: FormData) {
-  await memberOrThrow();
+  await signedInOrThrow();
   const { week, day } = weekAndDay(f);
   await orBack(`/week/${week}#${day}`, () => restoreDinner(getFileStore(), week, day));
   revalidatePath('/', 'layout');
@@ -59,7 +59,7 @@ export async function restoreDinnerAction(f: FormData) {
 
 // Settings are this phone's own, so saving them is a cookie, not a commit.
 export async function saveSettingsAction(f: FormData) {
-  await memberOrThrow();
+  await signedInOrThrow();
   const s: Settings = {
     delivery_day: str(f, 'delivery_day'),
     week_start_day: str(f, 'week_start_day'),
@@ -76,21 +76,21 @@ export async function saveSettingsAction(f: FormData) {
 
 // --------------------------------------------------------------- sign in
 
-export async function signInWithEmailAction(f: FormData) {
-  const email = str(f, 'email').trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) redirect('/sign-in?error=email');
-  await getAuth().api.signInMagicLink({ body: { email, callbackURL: '/' }, headers: await headers() });
-  redirect('/sign-in?sent=1');
-}
-
-export async function signInWithGoogleAction() {
-  if (!googleEnabled) redirect('/sign-in');
-  const res = await getAuth().api.signInSocial({ body: { provider: 'google', callbackURL: '/' }, headers: await headers() });
-  if (!res.url) redirect('/sign-in?error=google');
-  redirect(res.url);
+export async function signInAction(f: FormData) {
+  // Every attempt waits a second, right or wrong, to slow down guessing.
+  await new Promise(r => setTimeout(r, 1000));
+  const auth = authConfig();
+  if (!passphraseMatches(str(f, 'passphrase'), auth.passphrase)) redirect('/sign-in?error=1');
+  (await cookies()).set(SESSION_COOKIE, makeSessionToken(auth), {
+    httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/',
+    maxAge: SESSION_DAYS * 24 * 60 * 60,
+  });
+  // Always home, never a page named in the request, so the form can't be
+  // used to bounce someone off to another site.
+  redirect('/');
 }
 
 export async function signOutAction() {
-  await getAuth().api.signOut({ headers: await headers() });
+  (await cookies()).delete(SESSION_COOKIE);
   redirect('/sign-in');
 }
