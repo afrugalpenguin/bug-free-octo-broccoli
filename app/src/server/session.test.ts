@@ -63,9 +63,23 @@ describe('session', () => {
     expect(await listSwaps(diskStore(dir))).toEqual([]);
   });
 
-  it('a recipe action without a cookie is refused too', async () => {
-    const { importFromUrlAction } = await import('@/app/recipe-actions');
-    await expect(importFromUrlAction('https://example.com/')).rejects.toThrow('Not signed in');
+  // I walk every export rather than list them, so a new action added
+  // without the guard fails here.
+  it('every action except sign-in and sign-out refuses without a cookie', async () => {
+    const modules: [string, Record<string, unknown>, () => unknown][] = [
+      ['actions', await import('@/app/actions'), () => new FormData()],
+      ['recipe-actions', await import('@/app/recipe-actions'), () => ({})],
+    ];
+    let checked = 0;
+    for (const [mod, exports, arg] of modules) {
+      for (const [name, fn] of Object.entries(exports)) {
+        if (name === 'signInAction' || name === 'signOutAction') continue;
+        expect(fn, `${mod}.${name}`).toBeTypeOf('function');
+        await expect((fn as (a: unknown) => Promise<unknown>)(arg()), `${mod}.${name}`).rejects.toThrow('Not signed in');
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(6);
   });
 });
 

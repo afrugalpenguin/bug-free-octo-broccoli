@@ -26,16 +26,17 @@ describe('proxy matcher', () => {
 
   it('skips sign-in, Next\'s own files, the manifest and the icons', () => {
     for (const url of [
-      '/sign-in', '/manifest.webmanifest', '/favicon.ico',
+      '/sign-in', '/sign-in.rsc', '/sign-in.segments/_tree.segment.rsc',
+      '/manifest.webmanifest', '/favicon.ico',
       '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png',
-      '/_next/static/chunks/main.js', '/_next/image',
+      '/_next/static/chunks/main.js', '/_next/image', '/_next/webpack-hmr',
     ]) {
       expect(matches(url), url).toBe(false);
     }
   });
 
   it('only skips those exact names, not anything that starts or ends like them', () => {
-    for (const url of ['/sign-in-later', '/sign-in/x', '/week/1.png', '/manifest.webmanifest/x', '/icon-192.png/x']) {
+    for (const url of ['/sign-in-later', '/sign-in-later.rsc', '/sign-inxrsc', '/sign-in/x', '/week/1.png', '/manifest.webmanifest/x', '/icon-192.png/x']) {
       expect(matches(url), url).toBe(true);
     }
   });
@@ -60,10 +61,15 @@ describe('proxy', () => {
     expect(getRedirectUrl(proxy(request('/', old)))).toBe('https://food.example/sign-in');
   });
 
-  it('never lets anyone through when the secrets are misconfigured', () => {
+  // A cookie has to be sent here, or the proxy never reaches authConfig().
+  it('never lets a cookie through when the secrets are misconfigured', () => {
     const token = makeSessionToken(AUTH);
     vi.stubEnv('SESSION_SECRET', 'short');
     expect(() => proxy(request('/', token))).toThrow('SESSION_SECRET');
+  });
+
+  it('still sends anyone without a cookie to sign-in when misconfigured', () => {
+    vi.stubEnv('SESSION_SECRET', 'short');
     expect(getRedirectUrl(proxy(request('/')))).toBe('https://food.example/sign-in');
   });
 });

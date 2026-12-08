@@ -18,7 +18,10 @@ export const config = {
   // Everything except sign-in, Next's own files, the manifest and the icons.
   // I list the public files by exact name, ending in $, so a page path that
   // merely starts with one of them or ends in .png still gets checked.
+  // Next fetches sign-in's data as /sign-in.rsc or /sign-in.segments/..., and
+  // if I sent those to /sign-in too they could loop, so I let them through.
+  // webpack-hmr is the dev server's live reload, which holds no data.
   matcher: [
-    '/((?!_next/static/|_next/image|(?:sign-in|favicon\\.ico|manifest\\.webmanifest|icon-192\\.png|icon-512\\.png|apple-touch-icon\\.png)$).*)',
+    '/((?!_next/static/|_next/image|_next/webpack-hmr|(?:sign-in(?:\\.rsc|\\.segments/.*)?|favicon\\.ico|manifest\\.webmanifest|icon-192\\.png|icon-512\\.png|apple-touch-icon\\.png)$).*)',
   ],
 };
