@@ -93,7 +93,18 @@ export function githubStore(o: GitHubOptions): FileStore {
       } catch {
         throw new StorageUnavailable('Could not reach GitHub.');
       }
-      if (res.ok) return;
+      if (res.ok) {
+        // GitHub's reads can lag a commit by a moment, so the page after the
+        // redirect could show the old file. I know what I wrote, and the
+        // answer tells me its new sha, so I cache that. Without a sha I
+        // leave the cache dropped and the next read asks GitHub.
+        let newSha: unknown;
+        try { newSha = ((await res.json()) as { content?: { sha?: unknown } })?.content?.sha; } catch { /* no body */ }
+        if (typeof newSha === 'string' && newSha) {
+          cache.set(name, { at: now(), value: { text: text.replace(/\r\n/g, '\n'), sha: newSha } });
+        }
+        return;
+      }
       // 409: the sha I sent is stale.
       if (res.status === 409) throw new Conflict(`${name} changed`);
       if (res.status === 422) {

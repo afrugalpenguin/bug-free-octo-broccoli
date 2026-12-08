@@ -6,6 +6,7 @@ import { DATA_DIR } from '@/lib/plan/load-files';
 import type { Settings } from '@/lib/plan/slots';
 import { errorCode, errorText, orBack, storeErrorMessage } from './action-errors';
 import { diskStore } from './files/disk';
+import { fileStoreFromEnv } from './files';
 import { SaveConflict, StorageUnavailable } from './files/types';
 import { Invalid, loadBasePlan, NotFound, restoreDinner, saveSwap } from './plan-store';
 import { validateSettings } from './settings';
@@ -32,6 +33,15 @@ describe('errorCode', () => {
     expect(errorCode(new SaveConflict())).toBe('conflict');
     expect(errorCode(new StorageUnavailable('Could not reach GitHub.'))).toBe('storage');
     expect(errorCode(new StorageUnavailable('GitHub refused the token (401). It may have expired.'))).toBe('token');
+  });
+
+  it('tells a missing setting apart from GitHub being down', () => {
+    const setupError = (env: Record<string, string>) => {
+      try { fileStoreFromEnv(env); } catch (e) { return errorCode(e); }
+      return 'no error';
+    };
+    expect(setupError({ VERCEL: '1' })).toBe('setup');
+    expect(setupError({ GITHUB_TOKEN: 'x' })).toBe('setup');
   });
 
   it('gives every settings message its own code', async () => {
@@ -79,7 +89,7 @@ describe('errorCode', () => {
 
 describe('errorText', () => {
   it('maps every code errorCode gives to its own text', () => {
-    for (const c of ['conflict', 'storage', 'token', 'swaps_file', 'bad_day', 'no_recipe', 'alias', 'invalid',
+    for (const c of ['conflict', 'storage', 'token', 'setup', 'swaps_file', 'bad_day', 'no_recipe', 'alias', 'invalid',
       'delivery_day', 'week_start_day', 'anchor_date', 'current_cycle']) {
       const t = errorText(c);
       expect(t, c).toBeTruthy();

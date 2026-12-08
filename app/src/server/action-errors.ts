@@ -14,6 +14,7 @@ const GENERIC = 'Something went wrong. Try again.';
 const TEXT: Record<string, string> = {
   conflict: new SaveConflict().message,
   storage: "Couldn't reach the plan on GitHub just now, so nothing was saved. GitHub may be down. Try again in a minute.",
+  setup: "The app isn't set up to save yet: GITHUB_TOKEN or GITHUB_REPO is missing on Vercel (see the README). Nothing was saved.",
   token: "GitHub refused the app's token, so nothing was saved. It may have expired (see the README).",
   swaps_file: 'data/swaps.json is not a list of swaps. Fix it by hand before swapping again.',
   bad_day: 'There is no such week or day.',
@@ -45,7 +46,12 @@ const KNOWN: [string, string | RegExp][] = [
 // it out by its message.
 export function errorCode(e: unknown): string | null {
   if (e instanceof SaveConflict) return 'conflict';
-  if (e instanceof StorageUnavailable) return e.message.startsWith('GitHub refused the token') ? 'token' : 'storage';
+  if (e instanceof StorageUnavailable) {
+    // files/index.ts says "... is not set" when a setting is missing, which
+    // no amount of trying again will fix.
+    if (/ is not set\b/.test(e.message)) return 'setup';
+    return e.message.startsWith('GitHub refused the token') ? 'token' : 'storage';
+  }
   if (!(e instanceof Error) || e instanceof NotFound) return null;
   const hit = KNOWN.find(([, m]) => (typeof m === 'string' ? e.message === m : m.test(e.message)));
   if (hit) return hit[0];

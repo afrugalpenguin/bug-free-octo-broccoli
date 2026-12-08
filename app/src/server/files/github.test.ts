@@ -30,7 +30,8 @@ function fakeGitHub(files: Record<string, string> = {}, opts: { status?: number;
     if (body.sha !== expected) return Response.json({ message: 'does not match' }, { status: 409 });
     files[path] = Buffer.from(body.content, 'base64').toString('utf8');
     shas[path] = (shas[path] ?? 0) + 1;
-    return Response.json({}, { status: 200 });
+    // Like GitHub, the answer carries the new blob's sha.
+    return Response.json({ content: { sha: `sha${shas[path]}` } }, { status: 200 });
   };
   return { fetch: fetch as typeof globalThis.fetch, calls, files };
 }
@@ -83,8 +84,37 @@ describe('github store', () => {
     expect(gets()).toBe(2);
     await s.read('rotation.json');
     expect(gets()).toBe(2);
-    await s.read('swaps.json');
+    await s.read('swaps.json', { fresh: true });
     expect(gets()).toBe(3);
+  });
+
+  it('serves what it just committed, even while GitHub still reads the old file', async () => {
+    const f = fakeGitHub({ 'data/swaps.json': '{}' });
+    // GitHub's reads can lag a commit, so this fake keeps answering GETs
+    // with the file as it was.
+    const lagging = (async (url: string, init: RequestInit = {}) => {
+      if ((init.method ?? 'GET') === 'GET') {
+        return Response.json({ encoding: 'base64', content: Buffer.from('{}').toString('base64'), sha: 'sha1' });
+      }
+      return f.fetch(url, init);
+    }) as typeof globalThis.fetch;
+    const s = githubStore({ ...opts(f), fetch: lagging });
+    await s.write('swaps.json', '{"x":1}', 'sha1', 'm');
+    expect(await s.read('swaps.json')).toEqual({ text: '{"x":1}', sha: 'sha2' });
+    expect(f.calls.filter(c => c.method === 'GET')).toHaveLength(0);
+  });
+
+  it('leaves the cache dropped when the answer has no sha in it', async () => {
+    const f = fakeGitHub({ 'data/swaps.json': '{}' });
+    const bare = (async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'PUT') { await f.fetch(url, init); return Response.json({}, { status: 200 }); }
+      return f.fetch(url, init);
+    }) as typeof globalThis.fetch;
+    const s = githubStore({ ...opts(f), fetch: bare });
+    await s.read('swaps.json');
+    await s.write('swaps.json', '{"x":1}', 'sha1', 'm');
+    expect(await s.read('swaps.json')).toEqual({ text: '{"x":1}', sha: 'sha2' });
+    expect(f.calls.filter(c => c.method === 'GET')).toHaveLength(2);
   });
 
   it('drops the cache before the PUT, so a lost answer cannot leave old text', async () => {

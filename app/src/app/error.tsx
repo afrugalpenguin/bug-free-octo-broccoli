@@ -12,7 +12,7 @@ export default function Error({ retry }: { error: unknown; retry: () => void }) 
       <h1>Couldn&apos;t load this page</h1>
       <p>GitHub may be down or busy. Try again in a minute.</p>
       <p className="small muted">If it keeps happening, the GitHub token on Vercel may have expired (see the README).</p>
-      <button className="btn" onClick={retry}>Try again</button>
+      <button className="btn" onClick={() => retry()}>Try again</button>
     </section>
   );
 }
