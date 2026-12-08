@@ -12,7 +12,7 @@ import { DAYS, type PotPolicy } from '@/lib/plan/swaps';
 import type { Day } from '@/lib/plan/types';
 import { getAuth, googleEnabled } from '@/server/auth';
 import { memberOrThrow } from '@/server/session';
-import { clearTicks, Invalid, loadBasePlan, restoreDinner, saveSettings, saveSwap, setTick } from '@/server/store';
+import { Invalid, loadBasePlan, restoreDinner, saveSettings, saveSwap } from '@/server/store';
 import { parseWeek } from '@/server/context';
 
 const str = (f: FormData, k: string) => {
@@ -44,28 +44,6 @@ export async function restoreDinnerAction(f: FormData) {
   await restoreDinner(getDb(), m.householdId, week, day);
   revalidatePath('/', 'layout');
   redirect(`/week/${week}#${day}`);
-}
-
-// ---------------------------------------------------------------- basket
-
-function weekCycle(f: FormData) {
-  const week = Number(str(f, 'week')), cycle = Number(str(f, 'cycle'));
-  if (![1, 2, 3, 4].includes(week) || ![1, 2].includes(cycle)) throw new Invalid('Bad week or cycle');
-  return { week, cycle };
-}
-
-export async function tickAction(f: FormData) {
-  const m = await memberOrThrow();
-  const { week, cycle } = weekCycle(f);
-  await setTick(getDb(), m.householdId, m.userId, week, cycle, str(f, 'food'), str(f, 'on') === '1');
-  revalidatePath(`/week/${week}/basket`);
-}
-
-export async function clearTicksAction(f: FormData) {
-  const m = await memberOrThrow();
-  const { week, cycle } = weekCycle(f);
-  await clearTicks(getDb(), m.householdId, week, cycle);
-  revalidatePath(`/week/${week}/basket`);
 }
 
 // -------------------------------------------------------------- settings

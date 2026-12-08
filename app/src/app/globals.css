@@ -113,7 +113,7 @@ details.full summary{font-size:.82rem;font-weight:600;color:var(--accent);cursor
 .aisle h3{text-transform:uppercase;letter-spacing:.06em;font-size:.75rem;color:var(--text-light);margin-bottom:.45rem}
 .aisle ul{list-style:none;display:grid;gap:.4rem}
 .basket-item{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:.55rem .75rem;box-shadow:var(--shadow)}
-.basket-item form{display:flex;align-items:center;gap:.6rem}
+.basket-item .tick-row{display:flex;align-items:center;gap:.6rem}
 .tick{width:30px;height:30px;border-radius:6px;border:2px solid var(--border);background:var(--card);cursor:pointer;flex:0 0 auto;display:grid;place-items:center;color:#fff;font-weight:700}
 .basket-item.done .tick{background:var(--accent);border-color:var(--accent)}
 .qty{font-weight:600;font-size:.92rem}
