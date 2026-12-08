@@ -18,6 +18,7 @@ export interface Swap {
   day: Day;
   recipeId: string;
   potPolicy: PotPolicy;
+  at?: string; // YYYY-MM-DD, when it was made
 }
 
 export const DAYS: Day[] = ['fri', 'sat', 'sun', 'mon', 'tue', 'wed', 'thu'];

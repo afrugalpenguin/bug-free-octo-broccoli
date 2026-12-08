@@ -1,5 +1,5 @@
-// Reads data/*.json into a Plan. Used by the import script and the tests; the
-// running app reads the plan from the database instead.
+// Turns the data/*.json files into a Plan. The app reads them through the
+// file store (see src/server/files); the tests read them straight off disk.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,11 +12,21 @@ const read = (dir: string, name: string) => JSON.parse(readFileSync(join(dir, na
 const dropNotes = <T>(o: Record<string, T>) =>
   Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('_'))) as Record<string, T>;
 
+export interface PlanDocs { foods: unknown; products: unknown; recipes: unknown; rotation: unknown; scaffold: unknown }
+
 // foods.json wins over products.json if a key is in both, as in calc.mjs.
+export function planFromDocs(d: PlanDocs): Plan {
+  return {
+    foods: dropNotes<Food>({ ...(d.products as Record<string, Food>), ...(d.foods as Record<string, Food>) }),
+    recipes: dropNotes<Recipe>(d.recipes as Record<string, Recipe>),
+    rotation: d.rotation as Rotation,
+    scaffold: d.scaffold as Scaffold,
+  };
+}
+
 export function loadPlanFromFiles(dir = DATA_DIR): Plan {
-  const foods = dropNotes<Food>({ ...read(dir, 'products.json'), ...read(dir, 'foods.json') });
-  const recipes = dropNotes<Recipe>(read(dir, 'recipes.json'));
-  const rotation = read(dir, 'rotation.json') as Rotation;
-  const scaffold = read(dir, 'scaffold.json') as Scaffold;
-  return { foods, recipes, rotation, scaffold };
+  return planFromDocs({
+    foods: read(dir, 'foods.json'), products: read(dir, 'products.json'), recipes: read(dir, 'recipes.json'),
+    rotation: read(dir, 'rotation.json'), scaffold: read(dir, 'scaffold.json'),
+  });
 }
