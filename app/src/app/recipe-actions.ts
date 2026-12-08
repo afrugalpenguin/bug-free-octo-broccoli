@@ -37,7 +37,12 @@ const Payload = z.object({
 
 export type RecipePayload = z.infer<typeof Payload>;
 
-const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50) || 'recipe';
+// A name like "Constructor" would slug to a key every object already has, so
+// I give those a suffix and check clashes with Object.hasOwn below.
+const slug = (s: string) => {
+  const k = s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50) || 'recipe';
+  return k in Object.prototype ? `${k}_1` : k;
+};
 
 export async function saveRecipeAction(raw: RecipePayload): Promise<{ error: string }> {
   const m = await memberOrThrow();
@@ -46,7 +51,7 @@ export async function saveRecipeAction(raw: RecipePayload): Promise<{ error: str
   const p = parsed.data;
   const db = getDb();
   const plan = await loadBasePlan(db, m.householdId);
-  const missing = p.ingredients.filter(i => !plan.foods[i.food]).map(i => i.food);
+  const missing = p.ingredients.filter(i => !Object.hasOwn(plan.foods, i.food)).map(i => i.food);
   if (missing.length) return { error: `These foods are not in the food table: ${missing.join(', ')}` };
 
   const isNew = p.id === null;
@@ -55,8 +60,8 @@ export async function saveRecipeAction(raw: RecipePayload): Promise<{ error: str
     // A new name that clashes gets a number rather than overwriting anything.
     let n = 2;
     const base = id;
-    while (plan.recipes[id]) id = `${base}_${n++}`;
-  } else if (!plan.recipes[id]) {
+    while (Object.hasOwn(plan.recipes, id)) id = `${base}_${n++}`;
+  } else if (!Object.hasOwn(plan.recipes, id)) {
     return { error: 'That recipe no longer exists.' };
   }
 
@@ -120,7 +125,7 @@ export async function addFoodAction(raw: z.infer<typeof NewFood>): Promise<{ key
   const db = getDb();
   const plan = await loadBasePlan(db, m.householdId);
   let key = slug(name);
-  for (let n = 2; plan.foods[key]; n++) key = `${slug(name)}_${n}`;
+  for (let n = 2; Object.hasOwn(plan.foods, key); n++) key = `${slug(name)}_${n}`;
   await saveFood(db, m.householdId, key, { per_100g: per, source: 'label', label_name: name });
   return { key };
 }

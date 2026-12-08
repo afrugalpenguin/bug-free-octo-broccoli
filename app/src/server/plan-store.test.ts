@@ -1,7 +1,7 @@
-import { cpSync, mkdtempSync, readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR, loadPlanFromFiles } from '@/lib/plan/load-files';
 import type { Swap } from '@/lib/plan/swaps';
 import type { Food, Recipe } from '@/lib/plan/types';
@@ -19,8 +19,25 @@ const raw = (f: string) => readFileSync(join(dir, f), 'utf8').replace(/\r\n/g, '
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'fd-plan-'));
   cpSync(DATA_DIR, dir, { recursive: true });
+  // Each test starts with no swaps, whatever the real data folder holds.
+  rmSync(join(dir, 'swaps.json'), { force: true });
   fs = diskStore(dir);
 });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+// Wraps the store so a test can see whether anything was written.
+function counting(store: FileStore) {
+  const writes: string[] = [];
+  const s: FileStore = {
+    read: (n, o) => store.read(n, o),
+    write: (n, t, sha, m) => { writes.push(n); return store.write(n, t, sha, m); },
+  };
+  return { store: s, writes };
+}
 
 describe('loading', () => {
   it('reads exactly the plan the files hold', async () => {
@@ -107,6 +124,58 @@ describe('swaps', () => {
     const { swaps, plan } = await loadPlan(fs);
     expect(swaps).toEqual([]);
     expect(plan.rotation.weeks['1'].dinners.tue).toBe(files.rotation.weeks['1'].dinners.tue);
+  });
+});
+
+describe('saves that change nothing', () => {
+  it('makes no write and no swaps.json when restoring a night with no swap', async () => {
+    const c = counting(fs);
+    await restoreDinner(c.store, '1', 'tue');
+    await saveSwap(c.store, { week: '1', day: 'tue', recipeId: files.rotation.weeks['1'].dinners.tue, potPolicy: 'bank' });
+    expect(c.writes).toEqual([]);
+    expect(await fs.read('swaps.json')).toBeNull();
+  });
+
+  it('makes no write when the night to restore has no swap but others do', async () => {
+    await saveSwap(fs, { week: '1', day: 'tue', recipeId: 'ee_goulash', potPolicy: 'bank' });
+    const c = counting(fs);
+    await restoreDinner(c.store, '2', 'mon');
+    expect(c.writes).toEqual([]);
+    expect(await listSwaps(fs)).toHaveLength(1);
+  });
+});
+
+describe('a broken swaps.json', () => {
+  const broken = ['not json', 'null', '[]', '"swaps"', '{"swaps": {}}', '{"_note": "x"}'];
+
+  it('reads as no swaps, with a warning, so pages still load', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const text of broken) {
+      rmSync(join(dir, 'swaps.json'), { force: true });
+      await fs.write('swaps.json', text, null, 'm');
+      expect(await listSwaps(fs)).toEqual([]);
+      const { plan } = await loadPlan(fs);
+      expect(plan.rotation.weeks['1'].dinners.tue).toBe(files.rotation.weeks['1'].dinners.tue);
+    }
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('is never overwritten by a save', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const text of broken) {
+      rmSync(join(dir, 'swaps.json'), { force: true });
+      await fs.write('swaps.json', text, null, 'm');
+      await expect(saveSwap(fs, { week: '1', day: 'tue', recipeId: 'ee_goulash', potPolicy: 'bank' }))
+        .rejects.toThrow(/swaps\.json/);
+      await expect(restoreDinner(fs, '1', 'tue')).rejects.toThrow(/swaps\.json/);
+      expect(raw('swaps.json')).toBe(text);
+    }
+  });
+
+  it('skips an entry whose date is not a string', async () => {
+    const doc = { _note: 'x', swaps: [{ week: '1', day: 'tue', recipeId: 'ee_goulash', potPolicy: 'bank', at: 5 }] };
+    await fs.write('swaps.json', JSON.stringify(doc), null, 'm');
+    expect(await listSwaps(fs)).toEqual([]);
   });
 });
 

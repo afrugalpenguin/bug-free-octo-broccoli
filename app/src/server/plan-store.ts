@@ -59,13 +59,28 @@ const isSwap = (s: unknown): s is Swap => {
   const x = s as Swap;
   return !!x && typeof x === 'object'
     && isWeek(x.week) && isDay(x.day)
-    && typeof x.recipeId === 'string' && (x.potPolicy === 'bank' || x.potPolicy === 'shrink');
+    && typeof x.recipeId === 'string' && (x.potPolicy === 'bank' || x.potPolicy === 'shrink')
+    && (x.at === undefined || typeof x.at === 'string');
 };
 
-function parseSwaps(text: string | null): SwapsDoc {
+// Null for a file that isn't JSON or isn't { swaps: [...] }. Single entries
+// that don't look like a swap are dropped rather than failing the whole file.
+function parseSwaps(text: string): SwapsDoc | null {
+  let doc: unknown;
+  try { doc = JSON.parse(text); } catch { return null; }
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return null;
+  const d = doc as Partial<SwapsDoc>;
+  if (!Array.isArray(d.swaps)) return null;
+  return { ...d, _note: d._note ?? SWAPS_NOTE, swaps: d.swaps.filter(isSwap) };
+}
+
+// A save has to start from the file as it is. If someone has broken it by
+// hand I refuse to save rather than write over whatever they meant.
+function swapsToEdit(text: string | null): SwapsDoc {
   if (text === null) return { _note: SWAPS_NOTE, swaps: [] };
-  const doc = JSON.parse(text) as Partial<SwapsDoc>;
-  return { ...doc, _note: doc._note ?? SWAPS_NOTE, swaps: (Array.isArray(doc.swaps) ? doc.swaps : []).filter(isSwap) };
+  const doc = parseSwaps(text);
+  if (!doc) throw new Error('data/swaps.json is not a list of swaps. Fix it by hand before swapping again.');
+  return doc;
 }
 
 // Sorted so the file diffs cleanly whatever order we swapped in.
@@ -73,8 +88,15 @@ const order = (s: Swap) => Number(s.week) * 10 + DAYS.indexOf(s.day);
 const sorted = (swaps: Swap[]) => [...swaps].sort((a, b) => order(a) - order(b));
 const today = () => new Date().toISOString().slice(0, 10);
 
+// A broken swaps.json shouldn't take every page down with it, so reading it
+// falls back to the plain rota and says so in the logs.
 export async function listSwaps(fs: FileStore): Promise<Swap[]> {
-  return parseSwaps((await fs.read('swaps.json'))?.text ?? null).swaps;
+  const r = await fs.read('swaps.json');
+  if (!r) return [];
+  const doc = parseSwaps(r.text);
+  if (doc) return doc.swaps;
+  console.warn('data/swaps.json is not a list of swaps; showing the rota without them');
+  return [];
 }
 
 export async function saveSwap(fs: FileStore, swap: Swap) {
@@ -93,7 +115,7 @@ export async function saveSwap(fs: FileStore, swap: Swap) {
   }
   const entry: Swap = { week: swap.week, day: swap.day, recipeId: swap.recipeId, potPolicy: swap.potPolicy, at: today() };
   await updateFile(fs, 'swaps.json', text => {
-    const doc = parseSwaps(text);
+    const doc = swapsToEdit(text);
     doc.swaps = sorted([...doc.swaps.filter(s => !(s.week === swap.week && s.day === swap.day)), entry]);
     return serialize(doc);
   }, `feat(swaps): week ${swap.week} ${swap.day} to ${swap.recipeId}`);
@@ -102,8 +124,11 @@ export async function saveSwap(fs: FileStore, swap: Swap) {
 export async function restoreDinner(fs: FileStore, week: string, day: string) {
   if (!isWeek(week) || !isDay(day)) throw new Invalid('Bad week or day');
   await updateFile(fs, 'swaps.json', text => {
-    const doc = parseSwaps(text);
-    doc.swaps = doc.swaps.filter(s => !(s.week === week && s.day === day));
+    const doc = swapsToEdit(text);
+    const left = doc.swaps.filter(s => !(s.week === week && s.day === day));
+    // No swap on that night: nothing to put back, so nothing to save.
+    if (left.length === doc.swaps.length) return text;
+    doc.swaps = left;
     return serialize(doc);
   }, `feat(swaps): put week ${week} ${day} back to the rota`);
 }

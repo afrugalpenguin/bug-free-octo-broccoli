@@ -42,6 +42,26 @@ describe('updateFile', () => {
     expect(f.writes).toEqual([{ sha: null, message: 'msg' }]);
   });
 
+  it('skips the write when the change gives back the same text', async () => {
+    const f = shared(0);
+    await updateFile(f.store, 'swaps.json', t => t!, 'msg');
+    expect(f.text).toBe('{}\n');
+    expect(f.writes).toEqual([]);
+  });
+
+  it('leaves a missing file missing when the change gives back null', async () => {
+    const f = shared(0, null);
+    await updateFile(f.store, 'swaps.json', t => t, 'msg');
+    expect(f.text).toBeNull();
+    expect(f.writes).toEqual([]);
+  });
+
+  it('refuses to turn an existing file into nothing', async () => {
+    const f = shared(0);
+    await expect(updateFile(f.store, 'swaps.json', () => null, 'msg')).rejects.toThrow();
+    expect(f.writes).toEqual([]);
+  });
+
   it('re-reads and re-applies after a conflict, keeping both edits', async () => {
     const f = shared(2);
     await updateFile(f.store, 'swaps.json', t => `${t}x`, 'msg');
