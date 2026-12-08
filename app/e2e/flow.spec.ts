@@ -4,6 +4,14 @@ import { expect, test } from '@playwright/test';
 import { E2E_DATA } from '../playwright.config';
 import { signIn } from './helpers';
 
+// I look for this test's own swap rather than count them, so another test's
+// swaps in the same copy of data/ can't break it, whatever order they run in.
+type Swap = { week: string; day: string; recipeId: string };
+function swapIn(week: string, day: string): Swap | undefined {
+  const { swaps } = JSON.parse(readFileSync(join(E2E_DATA, 'swaps.json'), 'utf8')) as { swaps: Swap[] };
+  return swaps.find(s => s.week === week && s.day === day);
+}
+
 test('a wrong passphrase is not let in', async ({ page }) => {
   await page.goto('/week/1');
   await expect(page).toHaveURL(/sign-in/);
@@ -28,7 +36,7 @@ test('she swaps a pot night, sees the preview, and can put it back', async ({ pa
   await page.getByRole('button', { name: 'Swap it in' }).click();
 
   await expect(page.getByText('Swapped. The basket')).toBeVisible();
-  expect(JSON.parse(readFileSync(join(E2E_DATA, 'swaps.json'), 'utf8')).swaps).toHaveLength(1);
+  expect(swapIn('1', 'tue')?.recipeId).toBe('ee_goulash');
   await expect(tue.getByText('Goulash')).toBeVisible();
   await expect(tue.getByText('Rota default:')).toBeVisible();
   await page.screenshot({ path: 'e2e/shots/week-after-swap.png', fullPage: true });
@@ -39,6 +47,7 @@ test('she swaps a pot night, sees the preview, and can put it back', async ({ pa
   await page.goto('/week/1');
   await tue.getByRole('button', { name: /Put back/ }).click();
   await expect(tue.getByText('Rota default:')).toHaveCount(0);
+  expect(swapIn('1', 'tue')).toBeUndefined();
 });
 
 test('swapping the roast warns about the leftovers that needed it', async ({ page }) => {
