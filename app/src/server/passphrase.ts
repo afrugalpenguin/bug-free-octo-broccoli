@@ -19,8 +19,9 @@ type Env = Record<string, string | undefined>;
 export type AuthConfig = { passphrase: string; secret: string };
 
 // Phone keyboards capitalise the first word and add a trailing space, so I
-// compare lower-cased words with single spaces.
-const normalise = (s: string) => s.trim().toLowerCase().split(/\s+/).join(' ');
+// compare lower-cased words with single spaces. An accent can arrive as one
+// character or as a letter plus a combining mark, so I fold those together too.
+const normalise = (s: string) => s.normalize('NFKC').trim().toLowerCase().split(/\s+/).join(' ');
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
 // I keep the messages free of the values themselves, so a bad setting never

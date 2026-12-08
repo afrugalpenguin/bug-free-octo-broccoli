@@ -56,6 +56,12 @@ describe('passphraseMatches', () => {
     expect(passphraseMatches('One two  three four ', PHRASE)).toBe(true);
     expect(passphraseMatches('\tONE two\nthree   four', PHRASE)).toBe(true);
   });
+  it('matches an accent typed as one character or as a letter plus a combining mark', () => {
+    const nfc = 'café two three four';
+    const nfd = 'café two three four';
+    expect(passphraseMatches(nfd, nfc)).toBe(true);
+    expect(passphraseMatches(nfc, nfd)).toBe(true);
+  });
   it('does not match anything else', () => {
     expect(passphraseMatches('one two three five', PHRASE)).toBe(false);
     expect(passphraseMatches('onetwothreefour', PHRASE)).toBe(false);
