@@ -1,17 +1,20 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { linkSentTo, signIn } from './helpers';
+import { E2E_DATA } from '../playwright.config';
+import { signIn } from './helpers';
 
-test('a stranger is not let in and gets no email', async ({ page }) => {
+test('a wrong passphrase is not let in', async ({ page }) => {
   await page.goto('/week/1');
   await expect(page).toHaveURL(/sign-in/);
-  await page.getByLabel('Email me a sign-in link').fill('stranger@example.org');
-  await page.getByRole('button', { name: 'Send the link' }).click();
-  await expect(page.getByText('sign-in link is on its way')).toBeVisible();
-  expect(linkSentTo('stranger@example.org')).toBe(false);
+  await signIn(page, 'wrong horse battery staple');
+  await expect(page.getByText("That's not it")).toBeVisible();
+  await page.goto('/week/1');
+  await expect(page).toHaveURL(/sign-in/);
 });
 
 test('she swaps a pot night, sees the preview, and can put it back', async ({ page }) => {
-  await signIn(page, 'her@example.com');
+  await signIn(page);
   await page.goto('/week/1');
   const tue = page.locator('li#tue');
   await tue.getByRole('link', { name: 'Swap' }).click();
@@ -25,6 +28,7 @@ test('she swaps a pot night, sees the preview, and can put it back', async ({ pa
   await page.getByRole('button', { name: 'Swap it in' }).click();
 
   await expect(page.getByText('Swapped. The basket')).toBeVisible();
+  expect(JSON.parse(readFileSync(join(E2E_DATA, 'swaps.json'), 'utf8')).swaps).toHaveLength(1);
   await expect(tue.getByText('Goulash')).toBeVisible();
   await expect(tue.getByText('Rota default:')).toBeVisible();
   await page.screenshot({ path: 'e2e/shots/week-after-swap.png', fullPage: true });
@@ -38,55 +42,51 @@ test('she swaps a pot night, sees the preview, and can put it back', async ({ pa
 });
 
 test('swapping the roast warns about the leftovers that needed it', async ({ page }) => {
-  await signIn(page, 'her@example.com');
+  await signIn(page);
   await page.goto('/week/1/swap/sun?to=ee_goulash');
   await expect(page.getByText(/relied on/)).toBeVisible();
   await expect(page.getByText(/chicken roast meat/i).first()).toBeVisible();
 });
 
-test('basket ticks are shared between the two of us', async ({ browser }) => {
+test('basket ticks stay on the phone that ticked them', async ({ browser }) => {
   const her = await browser.newPage();
-  await signIn(her, 'her@example.com');
+  await signIn(her);
   await her.goto('/week/2/basket?cycle=1');
   const first = her.locator('.basket-item').first();
-  const label = (await first.locator('.food').textContent())!.trim();
   await first.getByRole('button', { name: /^Tick / }).click();
   await expect(first).toHaveClass(/done/);
-  await her.waitForTimeout(500);
+  await her.reload();
+  await expect(her.locator('.basket-item').first()).toHaveClass(/done/);
   await her.screenshot({ path: 'e2e/shots/basket.png' });
 
   const him = await browser.newPage();
-  await signIn(him, 'him@example.com');
+  await signIn(him);
   await him.goto('/week/2/basket?cycle=1');
-  await expect(him.locator('.basket-item.done .food').first()).toHaveText(label);
-
-  him.on('dialog', d => d.accept());
-  await him.getByRole('button', { name: 'Clear ticks' }).click();
   await expect(him.locator('.basket-item.done')).toHaveCount(0);
+
+  her.on('dialog', d => d.accept());
+  await her.getByRole('button', { name: 'Clear ticks' }).click();
+  await expect(her.locator('.basket-item.done')).toHaveCount(0);
 });
 
-test('settings: delivery day is shared, week start is personal', async ({ browser }) => {
+test('settings are kept on each phone', async ({ browser }) => {
   const her = await browser.newPage();
-  await signIn(her, 'her@example.com');
+  await signIn(her);
   await her.goto('/settings');
   await her.getByLabel('Delivery day', { exact: true }).selectOption('thu');
-  await her.getByLabel('Week starts on', { exact: true }).selectOption('mon');
   await her.getByRole('button', { name: 'Save' }).click();
-  await expect(her.getByText('Saved.')).toBeVisible();
+  await expect(her.getByText('Saved on this phone.')).toBeVisible();
+  await her.reload();
+  await expect(her.getByLabel('Delivery day', { exact: true })).toHaveValue('thu');
 
   const him = await browser.newPage();
-  await signIn(him, 'him@example.com');
+  await signIn(him);
   await him.goto('/settings');
-  await expect(him.getByLabel('Delivery day', { exact: true })).toHaveValue('thu');
-  await expect(him.getByLabel('Week starts on', { exact: true })).toHaveValue('sun');
-
-  await her.getByLabel('Delivery day', { exact: true }).selectOption('fri');
-  await her.getByRole('button', { name: 'Save' }).click();
-  await expect(her.getByText('Saved.')).toBeVisible();
+  await expect(him.getByLabel('Delivery day', { exact: true })).toHaveValue('fri');
 });
 
 test('today, the bank and a recipe page render', async ({ page }) => {
-  await signIn(page, 'her@example.com');
+  await signIn(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Tonight' })).toBeVisible();
   await page.screenshot({ path: 'e2e/shots/today.png', fullPage: true });

@@ -1,18 +1,12 @@
-import { existsSync, readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { LINK_FILE } from '../playwright.config';
+import { PASSPHRASE } from '../playwright.config';
 
-export async function signIn(page: Page, email: string) {
+export async function signIn(page: Page, passphrase = PASSPHRASE) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email me a sign-in link').fill(email);
-  await page.getByRole('button', { name: 'Send the link' }).click();
-  await page.getByText('sign-in link is on its way').waitFor();
-  const lines = existsSync(LINK_FILE) ? readFileSync(LINK_FILE, 'utf8').trim().split('\n') : [];
-  const mine = lines.filter(l => l.startsWith(`${email} `)).pop();
-  if (!mine) throw new Error(`no sign-in link was sent to ${email}`);
-  await page.goto(mine.split(' ')[1]);
-}
-
-export function linkSentTo(email: string) {
-  return existsSync(LINK_FILE) && readFileSync(LINK_FILE, 'utf8').includes(`${email} `);
+  await page.getByLabel('Passphrase').fill(passphrase);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  // Every attempt waits a second on the server, so I wait for its redirect
+  // (home, or back with an error) before a test moves on. Going somewhere
+  // else first would cancel the sign-in before its cookie is set.
+  await page.waitForURL(u => u.pathname !== '/sign-in' || u.searchParams.has('error'));
 }

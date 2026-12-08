@@ -19,7 +19,7 @@ Method
 3. Stir in the paste and blend half of it.`;
 
 test('she pastes a recipe, adds a missing food, saves it and swaps it in', async ({ page }) => {
-  await signIn(page, 'her@example.com');
+  await signIn(page);
   await page.goto('/recipes/new');
   await page.getByLabel('Or paste the recipe text').fill(PASTED);
   await page.getByRole('button', { name: 'Read it' }).nth(1).click();
@@ -64,7 +64,7 @@ test('she pastes a recipe, adds a missing food, saves it and swaps it in', async
 });
 
 test('a half-finished recipe saves as needing checking', async ({ page }) => {
-  await signIn(page, 'her@example.com');
+  await signIn(page);
   await page.goto('/recipes/new');
   await page.getByLabel('Name', { exact: true }).fill('Mystery Stew');
   await page.getByRole('button', { name: 'Add a line' }).click();
