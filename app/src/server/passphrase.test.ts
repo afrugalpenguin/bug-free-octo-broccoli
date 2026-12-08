@@ -1,10 +1,25 @@
+import { createHash, createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { authConfig, makeSessionToken, passphraseMatches, SESSION_DAYS, sessionValid } from './passphrase';
+import {
+  authConfig,
+  makeSessionToken,
+  passphraseMatches,
+  SESSION_DAYS,
+  sessionValid,
+  type AuthConfig,
+} from './passphrase';
 
 const SECRET = 's'.repeat(32);
 const PHRASE = 'one two three four';
 const AUTH = { passphrase: PHRASE, secret: SECRET };
 const DAY = 24 * 60 * 60 * 1000;
+
+// The same key derivation as passphrase.ts, written out again so I can sign
+// payloads the app would never make. PHRASE is already normalised.
+function realMac({ passphrase, secret }: AuthConfig, payload: string) {
+  const key = createHmac('sha256', secret).update(createHash('sha256').update(passphrase).digest()).digest();
+  return createHmac('sha256', key).update(payload).digest('base64url');
+}
 
 describe('authConfig', () => {
   it('needs a passphrase of at least 4 words and a 32-character secret', () => {
@@ -21,16 +36,17 @@ describe('authConfig', () => {
       { APP_PASSPHRASE: phrase, SESSION_SECRET: SECRET },
       { APP_PASSPHRASE: PHRASE, SESSION_SECRET: secret },
     ]) {
+      let msg = '';
       try {
         authConfig(env);
-        expect.unreachable();
       } catch (e) {
-        const msg = (e as Error).message;
-        expect(msg).not.toContain(phrase);
-        expect(msg).not.toContain(secret);
-        expect(msg).not.toContain(SECRET);
-        expect(msg).not.toContain(PHRASE);
+        msg = (e as Error).message;
       }
+      expect(msg).not.toBe('');
+      expect(msg).not.toContain(phrase);
+      expect(msg).not.toContain(secret);
+      expect(msg).not.toContain(SECRET);
+      expect(msg).not.toContain(PHRASE);
     }
   });
 });
@@ -78,13 +94,17 @@ describe('session token', () => {
   it('is refused with another version, extra parts or a non-numeric expiry', () => {
     const t = makeSessionToken(AUTH, 0);
     const [, exp, mac] = t.split('.');
-    expect(sessionValid(AUTH, `v2.${exp}.${mac}`, 1)).toBe(false);
+    // I sign each bad payload with the real key, so the mac is right and only
+    // the version check or the expiry pattern can turn it away.
+    const signed = (payload: string) => `${payload}.${realMac(AUTH, payload)}`;
+    expect(sessionValid(AUTH, signed(`v1.${exp}`), 1)).toBe(true);
+    expect(sessionValid(AUTH, signed(`v2.${exp}`), 1)).toBe(false);
     expect(sessionValid(AUTH, `${t}.extra`, 1)).toBe(false);
     expect(sessionValid(AUTH, `v1.${exp}.x.${mac}`, 1)).toBe(false);
-    expect(sessionValid(AUTH, `v1.12ab.${mac}`, 1)).toBe(false);
-    expect(sessionValid(AUTH, `v1.-5.${mac}`, 1)).toBe(false);
-    expect(sessionValid(AUTH, `v1.1e99.${mac}`, 1)).toBe(false);
-    expect(sessionValid(AUTH, `v1.${'9'.repeat(400)}.${mac}`, 1)).toBe(false);
+    expect(sessionValid(AUTH, signed('v1.12ab'), 1)).toBe(false);
+    expect(sessionValid(AUTH, signed('v1.-5'), 1)).toBe(false);
+    expect(sessionValid(AUTH, signed('v1.1e99'), 1)).toBe(false);
+    expect(sessionValid(AUTH, signed(`v1.${'9'.repeat(400)}`), 1)).toBe(false);
   });
 
   it('is refused if it is junk, empty or missing, and never throws', () => {
