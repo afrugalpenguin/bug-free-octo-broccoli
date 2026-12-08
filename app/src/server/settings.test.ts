@@ -38,6 +38,16 @@ describe('settingsFromCookie', () => {
     expect(Object.getPrototypeOf(s)).toBe(Object.prototype);
   });
 
+  it('ignores a field the cookie only inherits', () => {
+    const proto = Object.prototype as Record<string, unknown>;
+    proto.delivery_day = 'thu';
+    try {
+      expect(settingsFromCookie(plan, '{}')).toEqual(d);
+    } finally {
+      delete proto.delivery_day;
+    }
+  });
+
   it('refuses an oversized cookie outright', () => {
     const big = JSON.stringify({ delivery_day: 'thu', pad: 'x'.repeat(10_000) });
     expect(settingsFromCookie(plan, big)).toEqual(d);
