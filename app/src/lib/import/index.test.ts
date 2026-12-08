@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { loadPlanFromFiles } from '../plan/load-files';
+import { loadRealPlan } from '@/test/data';
 import { draftFromLines } from './index';
 
-const plan = loadPlanFromFiles();
+const plan = await loadRealPlan();
 
 describe('draftFromLines', () => {
   it('drafts the everyday lines', () => {

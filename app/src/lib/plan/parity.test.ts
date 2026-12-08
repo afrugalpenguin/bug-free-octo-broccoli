@@ -5,14 +5,14 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadPlanFromFiles } from './load-files';
+import { loadRealPlan } from '@/test/data';
 import { macroLine, lunchboxDayLine, weekdayAverageLine, perPortion } from './macros';
 import { basketByAisle } from './basket';
 import { cookThrough } from './cook';
 import { plannerBasket, plannerCookThrough } from './planner';
 import { WEEKS, type Cycle } from './types';
 
-const plan = loadPlanFromFiles();
+const plan = await loadRealPlan();
 const calc = await import(pathToFileURL(join(process.cwd(), '..', 'tools', 'calc.mjs')).href);
 
 describe('macros match calc.mjs', () => {

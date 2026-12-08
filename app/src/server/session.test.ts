@@ -2,7 +2,7 @@ import { cpSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DATA_DIR } from '@/lib/plan/load-files';
+import { DATA_DIR } from '@/test/data';
 import { makeSessionToken, SESSION_COOKIE, SESSION_DAYS, sessionValid } from './passphrase';
 
 const SECRET = 's'.repeat(32);

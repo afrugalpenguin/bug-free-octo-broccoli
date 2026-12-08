@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { loadPlanFromFiles } from './load-files';
+import { loadRealPlan } from '@/test/data';
 import { activeCycle, daysBetween, defaultSettings, fillTpl, localDate, orderedSlots, slotName, todaySlot } from './slots';
 
-const plan = loadPlanFromFiles();
+const plan = await loadRealPlan();
 const defaults = defaultSettings(plan);
 
 describe('today', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadPlanFromFiles } from './load-files';
+import { loadRealPlan } from '@/test/data';
 import { applySwaps, previewSwap, SwapError, type Swap } from './swaps';
 import { weekBasketPlan, buildBasket } from './basket';
 import { cookThrough } from './cook';
@@ -7,7 +7,7 @@ import { perPortion } from './macros';
 import { shortfalls } from './shortfall';
 import { WEEKS, type Day } from './types';
 
-const plan = loadPlanFromFiles();
+const plan = await loadRealPlan();
 const sw = (week: string, day: Day, recipeId: string, potPolicy: Swap['potPolicy'] = 'bank'): Swap =>
   ({ week, day, recipeId, potPolicy });
 const planIds = (p: typeof plan, week: string) => weekBasketPlan(p, week, 1).map(i => `${i.id}x${i.n}`);

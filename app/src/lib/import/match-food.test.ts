@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { loadPlanFromFiles } from '../plan/load-files';
+import { loadRealPlan } from '@/test/data';
 import { aisleFor, matchFood, singular } from './match-food';
 
-const plan = loadPlanFromFiles();
+const plan = await loadRealPlan();
 const top = (name: string) => matchFood(name, plan.foods)[0]?.key ?? null;
 
 describe('singular', () => {

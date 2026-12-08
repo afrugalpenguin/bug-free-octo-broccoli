@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { loadPlanFromFiles } from '@/lib/plan/load-files';
+import { loadRealPlan } from '@/test/data';
 import { defaultSettings } from '@/lib/plan/slots';
 import { Invalid } from './plan-store';
 import { settingsFromCookie, validateSettings } from './settings';
 
-const plan = loadPlanFromFiles();
+const plan = await loadRealPlan();
 const d = defaultSettings(plan);
 
 describe('settingsFromCookie', () => {

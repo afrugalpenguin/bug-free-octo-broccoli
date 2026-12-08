@@ -2,7 +2,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DATA_DIR, loadPlanFromFiles } from '@/lib/plan/load-files';
+import { DATA_DIR, loadRealPlan } from '@/test/data';
 import type { Swap } from '@/lib/plan/swaps';
 import type { Food, Recipe } from '@/lib/plan/types';
 import { diskStore } from './files/disk';
@@ -11,7 +11,7 @@ import {
   Invalid, listSwaps, loadBasePlan, loadPlan, NotFound, restoreDinner, saveFood, saveRecipe, saveSwap,
 } from './plan-store';
 
-const files = loadPlanFromFiles();
+const files = await loadRealPlan();
 let dir: string;
 let fs: FileStore;
 const raw = (f: string) => readFileSync(join(dir, f), 'utf8').replace(/\r\n/g, '\n');

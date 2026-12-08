@@ -2,7 +2,7 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DATA_DIR } from '@/lib/plan/load-files';
+import { DATA_DIR } from '@/test/data';
 import type { Settings } from '@/lib/plan/slots';
 import { errorCode, errorText, orBack, storeErrorMessage } from './action-errors';
 import { diskStore } from './files/disk';
