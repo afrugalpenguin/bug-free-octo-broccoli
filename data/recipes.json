@@ -6322,5 +6322,100 @@
       "In a small bowl, whisk the egg, then slowly pour it into the hot soup, stirring gently to allow ribbons to form.",
       "Serve with the crispy chilli oil drizzled over, and a scattering of spring onion on top."
     ]
+  },
+  "pomegranate_seeds_for_garnish": {
+    "category": "bank",
+    "name": "Pomegranate seeds for garnish",
+    "serves": 2,
+    "ingredients": [
+      {
+        "food": "avocado",
+        "grams": 70,
+        "display": "1/2 avocado",
+        "aisle": "fresh"
+      },
+      {
+        "food": "greek_yoghurt",
+        "grams": 45,
+        "display": "3 heaped tbsp bio live yogurt",
+        "aisle": "dairy"
+      },
+      {
+        "food": "feta",
+        "grams": 30,
+        "display": "30g feta cheese",
+        "aisle": "dairy"
+      },
+      {
+        "food": "mustard",
+        "grams": 5,
+        "display": "1 tsp Dijon mustard",
+        "aisle": "cupboard"
+      },
+      {
+        "food": "honey",
+        "grams": 7,
+        "display": "1 tsp honey",
+        "aisle": "cupboard"
+      },
+      {
+        "food": "fresh_herbs",
+        "grams": 10,
+        "display": "A large handful of fresh basil",
+        "aisle": "fresh"
+      },
+      {
+        "food": "lemon_juice",
+        "grams": 30,
+        "display": "Juice of 1 whole lemon",
+        "aisle": "fresh"
+      },
+      {
+        "food": "sweet_potato",
+        "grams": 200,
+        "display": "200g sweet potato (skin on), diced",
+        "aisle": "fresh"
+      },
+      {
+        "food": "chickpeas_drained",
+        "grams": 240,
+        "display": "1 tin chickpeas (drained)",
+        "aisle": "tinned"
+      },
+      {
+        "food": "cornflour",
+        "grams": 3,
+        "display": "1 heaped tsp corn flour",
+        "aisle": "cupboard"
+      },
+      {
+        "food": "harissa",
+        "grams": 15,
+        "display": "1 tbsp harissa paste",
+        "aisle": "cupboard"
+      }
+    ],
+    "method": [
+      "Prepare the Roasted Sweet Potatoes and Chickpeas",
+      "Preheat your oven to 210°C (fan). Dice the sweet potato into 2 cm cubes, keeping the skin on for added fibre and nutrients. Pat the chickpeas dry after draining. In a bowl, toss the sweet potato and chickpeas with olive oil, 1 tsp of corn flour, and 1 tbsp of harissa paste. Season with salt and pepper, spread evenly on a baking tray, and roast for 25 minutes, stirring halfway through.",
+      "Make the Creamy Avocado-Basil Dressing",
+      "While the sweet potato and chickpeas are roasting, prepare the dressing. In a blender, combine:",
+      "1/2 avocado",
+      "3 heaped tbsp of bio live yogurt",
+      "Juice of 1 lemon",
+      "30g feta cheese",
+      "A large handful of fresh basil leaves",
+      "1 tsp Dijon mustard",
+      "1 tsp honey",
+      "A pinch of salt",
+      "Blend until smooth. Taste and adjust the seasoning with more lemon juice, honey, or mustard as needed.",
+      "Assemble the Salad",
+      "Finely shred the white cabbage until you have two large handfuls. Toss the cabbage in 2/3 of the dressing and let it sit for a few minutes to absorb the flavours. To serve, spoon half of the dressed cabbage into bowls, then top with the roasted sweet potato and chickpeas. Add pomegranate seeds, extra feta, and drizzle with the remaining dressing."
+    ],
+    "bucket": "Added by us",
+    "unmatched_lines": [
+      "2 handfuls of shredded white cabbage"
+    ],
+    "incomplete": true
   }
 }
