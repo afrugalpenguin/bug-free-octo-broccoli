@@ -440,5 +440,16 @@
     },
     "source": "estimate",
     "note": "not sourced - replace with pack data"
+  },
+  "white_cabbage": {
+    "per_100g": {
+      "kcal": 24,
+      "protein": 1.2,
+      "carbs": 4.8,
+      "fat": 0.1,
+      "fibre": 3
+    },
+    "source": "label",
+    "label_name": "White Cabbage"
   }
 }
