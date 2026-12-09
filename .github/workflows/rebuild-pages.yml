@@ -1,0 +1,60 @@
+# When the app (or anyone) changes data/ on main, rebuild the Pages planner
+# so it doesn't fall behind. It only triggers on data/ and only commits
+# docs/, so it can't set itself off. Pushes made with GITHUB_TOKEN don't
+# start workflows anyway.
+name: Rebuild Pages
+
+on:
+  push:
+    branches: [main]
+    # Pages doesn't show swaps, so a swap alone has nothing to rebuild.
+    paths: ['data/**', '!data/swaps.json']
+  # I can also kick it off by hand from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# I queue runs rather than cancel them, so two quick saves from the app
+# rebuild one after the other instead of racing each other's push.
+concurrency:
+  group: rebuild-pages
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    # I only ever want this committing to main, even when run by hand from
+    # another branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      # I build from the tip of main rather than the commit that set this
+      # run off. Runs queue, so by the time this one starts main may already
+      # hold newer data and the last run's docs/ commit.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      # build.mjs only imports node: modules and ./calc.mjs, so I skip
+      # npm install.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node tools/build.mjs
+      # The footer carries a timestamp, so docs/ nearly always differs and I
+      # accept a commit on every run. The check just keeps it honest.
+      - name: Commit docs/ if it changed
+        run: |
+          if git diff --quiet -- docs; then
+            echo "docs/ unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898341+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          git commit -m "build(docs): rebuild after data change"
+          # I checked out the tip of main, so this only has to catch commits
+          # that landed while the build ran. The app only writes data/ and
+          # the queue means no other run writes docs/ meanwhile, so rebasing
+          # my docs/ commit on top won't conflict.
+          git pull --rebase origin main
+          git push origin HEAD:main
