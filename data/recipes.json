@@ -6393,6 +6393,12 @@
         "grams": 15,
         "display": "1 tbsp harissa paste",
         "aisle": "cupboard"
+      },
+      {
+        "food": "white_cabbage",
+        "grams": 200,
+        "display": "2 handfuls of shredded white cabbage",
+        "aisle": "cupboard"
       }
     ],
     "method": [
@@ -6412,10 +6418,6 @@
       "Assemble the Salad",
       "Finely shred the white cabbage until you have two large handfuls. Toss the cabbage in 2/3 of the dressing and let it sit for a few minutes to absorb the flavours. To serve, spoon half of the dressed cabbage into bowls, then top with the roasted sweet potato and chickpeas. Add pomegranate seeds, extra feta, and drizzle with the remaining dressing."
     ],
-    "bucket": "Added by us",
-    "unmatched_lines": [
-      "2 handfuls of shredded white cabbage"
-    ],
-    "incomplete": true
+    "bucket": "Added by us"
   }
 }
